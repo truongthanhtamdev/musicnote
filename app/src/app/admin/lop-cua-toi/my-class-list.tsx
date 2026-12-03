@@ -11,11 +11,13 @@ import { IconSearch, IconUsers, SubjectIcon } from "@/components/icons";
 import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
 
-/** Mục lọc thêm: khách đã học thử / đang học mà chưa đóng đồng nào. */
-type Tab = CoordinatorGroup | "unpaid";
+/**
+ * Khách đang học mà đã đóng tiền là xong việc của người đặt hẹn — gom riêng
+ * vào mục "Đã xong" cho khỏi lẫn vào việc cần làm.
+ */
+type Tab = CoordinatorGroup | "done";
 
-const needsPayment = (r: CoordinatorClass) =>
-  !r.paid && (r.group === "trial_done" || r.group === "studying");
+const tabOf = (r: CoordinatorClass): Tab => (r.group === "studying" && r.paid ? "done" : r.group);
 
 type Row = CoordinatorClass & {
   stageLabel: string;
@@ -29,29 +31,26 @@ type Row = CoordinatorClass & {
 
 const TABS: { value: Tab; label: string; hint: string }[] = [
   { value: "trial_upcoming", label: "Chờ học thử", hint: "Đã xếp lịch học thử, chưa tới buổi — nhắc khách vào học đúng giờ." },
-  { value: "trial_done", label: "Học thử xong", hint: "Đã học thử, chưa chốt — gọi / nhắn chăm khách đăng ký khóa." },
-  { value: "studying", label: "Đang học", hint: "Khách đã vào học chính thức." },
+  { value: "trial_done", label: "Học thử xong", hint: "Đã học thử, chưa chốt — gọi / nhắn chăm khách đăng ký khóa và thu tiền." },
+  {
+    value: "studying",
+    label: "💰 Đang học · chưa đóng tiền",
+    hint: "Khách đã vào học nhưng chưa đóng tiền — nhắn khách đóng học phí rồi bấm Thu tiền để ghi lại.",
+  },
+  { value: "done", label: "✓ Đã xong", hint: "Đang học và đã đóng tiền — không cần làm gì thêm." },
   { value: "paused", label: "Tạm nghỉ", hint: "Khách tạm OFF — có ngày học lại thì hiện bên dưới." },
   { value: "ended", label: "Không học", hint: "Khách không học tiếp / đã nghỉ." },
-  {
-    value: "unpaid",
-    label: "💰 Chưa đóng tiền",
-    hint: "Khách đã học thử hoặc đang học mà chưa đóng đồng nào — nhắn khách đóng học phí rồi bấm Thu tiền để ghi lại.",
-  },
 ];
 
 export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; canEdit?: boolean }) {
   const counts = useMemo(() => {
-    const m: Record<Tab, number> = { trial_upcoming: 0, trial_done: 0, studying: 0, paused: 0, ended: 0, unpaid: 0 };
-    for (const r of rows) {
-      m[r.group]++;
-      if (needsPayment(r)) m.unpaid++;
-    }
+    const m: Record<Tab, number> = { trial_upcoming: 0, trial_done: 0, studying: 0, done: 0, paused: 0, ended: 0 };
+    for (const r of rows) m[tabOf(r)]++;
     return m;
   }, [rows]);
   // Mở sẵn mục cần làm nhất đang có khách.
   const [tab, setTab] = useState<Tab>(
-    () => (["trial_done", "trial_upcoming", "studying", "paused", "ended"] as CoordinatorGroup[]).find((g) => counts[g] > 0) ?? "trial_done"
+    () => (["trial_done", "studying", "trial_upcoming", "done", "paused", "ended"] as Tab[]).find((g) => counts[g] > 0) ?? "trial_done"
   );
   const [q, setQ] = useState("");
   const needle = foldVietnamese(q.trim().toLowerCase());
@@ -59,9 +58,7 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
     .filter((r) =>
       needle
         ? foldVietnamese(`${r.name} ${r.guardian ?? ""} ${r.phone ?? ""}`.toLowerCase()).includes(needle)
-        : tab === "unpaid"
-          ? needsPayment(r)
-          : r.group === tab
+        : tabOf(r) === tab
     )
     // Có lịch sắp tới thì buổi gần nhất lên trước; còn lại khách mới đặt lên trước.
     .sort((a, b) =>
@@ -189,6 +186,18 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                 {r.group === "paused" && r.pausedLabel && <li>Dự kiến học lại: {r.pausedLabel}</li>}
               </ul>
 
+              {tabOf(r) === "done" ? (
+                <p className="text-xs text-mint-700 bg-mint-50 rounded-lg px-3 py-2">
+                  ✓ {r.paidAmount > 0 ? (
+                    <>
+                      Đã thu <b className="tabular">{r.paidAmount.toLocaleString("vi-VN")}đ</b>
+                    </>
+                  ) : (
+                    "Đã đóng tiền"
+                  )}{" "}
+                  — khách đang học, không cần làm gì thêm.
+                </p>
+              ) : (
               <CollectPayment
                 classId={r.classId}
                 name={r.name}
@@ -200,6 +209,7 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                 loginPhone={r.loginPhone}
                 existingAccountName={r.existingAccountName}
               />
+              )}
 
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span
