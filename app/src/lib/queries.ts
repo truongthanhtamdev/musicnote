@@ -2514,6 +2514,18 @@ export interface CoordinatorClass {
   /** Thưởng đã ghi cho nhân viên này từ khách này. */
   bonusTrial: boolean;
   bonusConversion: boolean;
+  /** Tổng tiền khách này đã đóng (mọi buổi trong tuần, mọi gói). */
+  paidAmount: number;
+  /** Các lần đóng tiền, mới nhất trước — để nhân viên tự đối chiếu với khách. */
+  payments: { amount: number; paidAt: string; note: string | null }[];
+  /** Số buổi của gói đang học, để form thu tiền gợi ý giá. */
+  packageTotal: number | null;
+  /** Đã có tài khoản đăng nhập của khách chưa. */
+  hasAccount: boolean;
+  /** SĐT dùng làm tên đăng nhập; null khi chưa có số hợp lệ. */
+  loginPhone: string | null;
+  /** Tên tài khoản khác đang dùng số này (nếu có). */
+  existingAccountName: string | null;
 }
 
 /**
@@ -2561,6 +2573,26 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
     )
     .all(staffId) as { kind: string; class_id: number | null; package_id: number | null }[];
 
+  // Tiền khách đã đóng, gói đang học và tài khoản — để nhân viên tự thu tiền khách của mình.
+  const paymentsByClass = new Map<number, { amount: number; paidAt: string; note: string | null }[]>();
+  for (const p of db
+    .prepare(`SELECT class_id, amount, paid_at, note FROM payments WHERE class_id IN (${ph})`)
+    .all(...ids) as { class_id: number; amount: number; paid_at: string; note: string | null }[]) {
+    if (!paymentsByClass.has(p.class_id)) paymentsByClass.set(p.class_id, []);
+    paymentsByClass.get(p.class_id)!.push({ amount: p.amount, paidAt: p.paid_at, note: p.note });
+  }
+  const pkgIds = [...new Set(classes.map((c) => c.package_id).filter((x): x is number => x != null))];
+  const packageTotals = new Map(
+    pkgIds.length
+      ? (
+          db
+            .prepare(`SELECT id, total_sessions FROM packages WHERE id IN (${pkgIds.map(() => "?").join(",")})`)
+            .all(...pkgIds) as { id: number; total_sessions: number }[]
+        ).map((p) => [p.id, p.total_sessions])
+      : []
+  );
+  const accounts = listStudentAccountsByLogin();
+
   const rank: Record<CoordinatorGroup, number> = { trial_done: 4, trial_upcoming: 3, studying: 2, paused: 1, ended: 0 };
   const groups = new Map<string, CoordinatorClass>();
   for (const c of classes) {
@@ -2603,6 +2635,12 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
         pausedUntil: null,
         bonusTrial: false,
         bonusConversion: false,
+        paidAmount: 0,
+        payments: [],
+        packageTotal: null,
+        hasAccount: false,
+        loginPhone: null,
+        existingAccountName: null,
       } satisfies CoordinatorClass);
     if (rank[group] > rank[g.group] || groups.get(key) === undefined) {
       g.group = group;
@@ -2631,7 +2669,16 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
       if (b.kind === "trial") g.bonusTrial = true;
       if (b.kind === "conversion") g.bonusConversion = true;
     }
+    if (c.student_user_id) g.hasAccount = true;
+    g.loginPhone ||= normalizeLoginPhone(c.student_phone ?? "") || null;
+    if (c.package_id && c.status !== "ended") g.packageTotal ??= packageTotals.get(c.package_id) ?? null;
+    for (const p of paymentsByClass.get(c.id) ?? []) g.payments.push(p);
     groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    g.payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+    g.paidAmount = g.payments.reduce((s, p) => s + p.amount, 0);
+    g.existingAccountName = g.loginPhone ? (accounts.get(g.loginPhone) ?? null) : null;
   }
   return [...groups.values()];
 }

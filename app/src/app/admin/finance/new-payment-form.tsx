@@ -171,7 +171,7 @@ export default function NewPaymentForm({ classes }: { classes: PayableClass[] })
   );
 }
 
-function NewAccountBox({
+export function NewAccountBox({
   account,
 }: {
   account: { name: string; login: string; password: string; classCount: number; codes: string[] };

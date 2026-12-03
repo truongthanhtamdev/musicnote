@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { assertRole } from "@/lib/guard";
+import { assertRole, assertSession } from "@/lib/guard";
 import { MANAGE_ROLES } from "@/lib/types";
 import { logAudit } from "@/lib/audit";
 import { awardConversionBonus } from "@/lib/bonus";
@@ -29,9 +29,20 @@ export async function recordPaymentAction(
   _prev: PaymentState,
   formData: FormData
 ): Promise<PaymentState> {
-  const session = await assertRole(MANAGE_ROLES);
+  const session = await assertSession();
 
   const classId = formData.get("class_id") ? Number(formData.get("class_id")) : null;
+  // Thực tập sinh đặt hẹn tự thu tiền khách CỦA MÌNH (lớp có người đặt hẹn là
+  // họ). Sửa / xoá khoản thu vẫn chỉ chủ trung tâm làm được.
+  if (!MANAGE_ROLES.includes(session.role)) {
+    const own =
+      session.role === "coordinator" &&
+      classId != null &&
+      (db.prepare("SELECT coordinator_id FROM classes WHERE id = ?").get(classId) as
+        | { coordinator_id: number | null }
+        | undefined)?.coordinator_id === session.userId;
+    if (!own) return { error: "Bạn chỉ thu tiền được cho khách do chính bạn đặt hẹn" };
+  }
   const amount = Number(formData.get("amount") || 0);
   const paidAt = String(formData.get("paid_at") || "");
   const note = String(formData.get("note") || "").trim();
@@ -50,10 +61,20 @@ export async function recordPaymentAction(
   // làm nhiều đợt, hay học nhiều buổi trong tuần, cũng chỉ thưởng một lần.
   awardConversionBonus(Number(inserted.lastInsertRowid));
 
-  logAudit(session, "hoc_phi", `Thu học phí ${formatVND(amount)} ngày ${paidAt}${note ? ` (${note})` : ""}`);
+  const payer = classId
+    ? (db.prepare("SELECT student_name FROM classes WHERE id = ?").get(classId) as { student_name: string } | undefined)
+        ?.student_name
+    : undefined;
+  logAudit(
+    session,
+    "hoc_phi",
+    `Thu học phí ${formatVND(amount)} ngày ${paidAt}${payer ? ` — ${payer}` : ""}${note ? ` (${note})` : ""}`
+  );
   revalidatePath("/admin/finance");
   revalidatePath("/admin/classes");
   revalidatePath("/admin/thuong");
+  revalidatePath("/admin/lop-cua-toi");
+  revalidatePath("/admin/thi-dua");
 
   const result: PaymentState = { success: true };
   if (classId && formData.get("create_account")) {
