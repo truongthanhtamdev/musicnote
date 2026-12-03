@@ -8,6 +8,7 @@ import { CONTACT_KEYS, LATE_CHECKIN_QUOTA_KEY, setSetting } from "@/lib/queries"
 import { AI_KNOWLEDGE_KEY } from "@/lib/ai-chat";
 import { setBonusRates } from "@/lib/bonus";
 import { setLeadSources } from "@/lib/leads";
+import { setKpiConfig, type KpiTier } from "@/lib/thi-dua";
 import { logAudit } from "@/lib/audit";
 import type { FormState } from "./teachers";
 
@@ -129,5 +130,46 @@ export async function saveAiKnowledgeAction(_prev: FormState, formData: FormData
   setSetting(AI_KNOWLEDGE_KEY, text);
   logAudit(session, "he_thong", "Sửa thông tin cho AI tư vấn");
   revalidatePath("/admin/settings");
+  return { success: true };
+}
+
+/**
+ * Mục tiêu doanh số khách mới của cả team và các mốc thưởng % (trang Bảng thi
+ * đua). Nhập theo triệu đồng cho đỡ gõ nhầm số 0.
+ */
+export async function saveKpiConfigAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const session = await assertRole(MANAGE_ROLES);
+
+  const million = (name: string) => Number(String(formData.get(name) ?? "").replace(",", "."));
+  const target = million("target");
+  if (!Number.isFinite(target) || target <= 0) return { error: "Nhập mục tiêu doanh số (triệu đồng)" };
+
+  const tiers: KpiTier[] = [];
+  for (const i of [1, 2, 3]) {
+    const atRaw = String(formData.get(`tier${i}_at`) ?? "").trim();
+    const pctRaw = String(formData.get(`tier${i}_pct`) ?? "").trim();
+    if (!atRaw && !pctRaw) continue;
+    const at = million(`tier${i}_at`);
+    const pct = Number(pctRaw.replace(",", "."));
+    if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(pct) || pct <= 0 || pct > 100) {
+      return { error: `Mốc ${i}: nhập đủ số triệu và % thưởng (0–100)` };
+    }
+    tiers.push({ at: Math.round(at * 1_000_000), pct });
+  }
+  tiers.sort((a, b) => a.at - b.at);
+
+  const cfg = { target: Math.round(target * 1_000_000), tiers };
+  setKpiConfig(cfg);
+  logAudit(
+    session,
+    "luong",
+    `Đổi KPI team: mục tiêu ${formatVND(cfg.target)}; ${
+      tiers.map((t) => `đạt ${formatVND(t.at)} thưởng ${t.pct}%`).join(", ") || "không có mốc thưởng"
+    }`
+  );
+  revalidatePath("/admin/thi-dua");
   return { success: true };
 }

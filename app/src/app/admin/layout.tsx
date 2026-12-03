@@ -103,6 +103,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/teachers", label: "Giáo viên", icon: <IconTeacher className={ICON} /> },
     { href: "/admin/ratings", label: "Khách đánh giá", icon: <IconStar className={ICON} /> },
     { href: "/admin/clip", label: "Clip học viên", icon: <IconVideo className={ICON} /> },
+    { href: "/admin/thi-dua", label: "Bảng thi đua", icon: <IconStar className={ICON} /> },
     { href: "/admin/lop-cua-toi", label: "Lớp của tôi", icon: <IconClasses className={ICON} /> },
     { href: "/admin/thu-nhap", label: "Thu nhập của tôi", icon: <IconWallet className={ICON} /> },
     // Nhân viên văn phòng (đặt hẹn, quản lý) tự chấm công bằng ảnh + vị trí.
@@ -180,6 +181,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     "/admin/tao-lop",
     "/admin/lop-cua-toi",
     "/admin/thu-nhap",
+    "/admin/thi-dua",
     "/account/telegram",
   ];
   const visibleLinks = canManage
@@ -201,6 +203,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     "/admin/lop-cua-toi": "Lớp của tôi",
     "/admin/tao-lop": "Tạo lớp",
     "/admin/thu-nhap": "Thu nhập",
+    "/admin/thi-dua": "Thi đua",
     "/admin/clip": "Clip",
   };
   const bottomNav = Object.keys(SHORT)

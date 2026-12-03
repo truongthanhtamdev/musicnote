@@ -1,0 +1,548 @@
+/**
+ * Bảng thi đua của thực tập sinh đặt hẹn.
+ *
+ * Mọi con số ở đây TÍNH TỪ VIỆC ĐÃ XẢY RA trong hệ thống, không ai phải tự
+ * khai: lớp tạo ra (đặt lịch học thử), buổi học thử giáo viên đã điểm danh,
+ * khách mới đóng tiền, lần chấm công văn phòng. Không lưu điểm riêng — mở trang
+ * là tính lại, nên sửa dữ liệu gốc (gỡ một khoản thu nhầm…) thì bảng tự đúng.
+ *
+ * DOANH SỐ chỉ tính KHÁCH MỚI: tiền một khách đóng trong tháng mà lần đóng đầu
+ * tiên của khách đó cũng rơi vào tháng ấy. Khách cũ gia hạn gói không tính. Chỉ
+ * tính lớp của trung tâm (không tính học viên riêng giáo viên tự thêm).
+ */
+
+import { db } from "./db";
+import { getSetting, setSetting } from "./queries";
+import { localFromSqlUtc, monthRangeOf, todayISO, toISODate } from "./format";
+
+/* ------------------------------- Cấu hình -------------------------------- */
+
+export interface KpiTier {
+  /** Doanh số khách mới cả team phải đạt (đồng). */
+  at: number;
+  /** % trích thưởng cho cả team khi đạt mốc. */
+  pct: number;
+}
+
+export interface KpiConfig {
+  /** Mục tiêu doanh số khách mới cả team trong tháng. */
+  target: number;
+  /** Các mốc thưởng, tăng dần. Đạt mốc cao hơn thì lấy % của mốc cao hơn. */
+  tiers: KpiTier[];
+}
+
+const CONFIG_KEY = "kpi_team_config";
+
+export const DEFAULT_KPI: KpiConfig = {
+  target: 300_000_000,
+  tiers: [
+    { at: 200_000_000, pct: 2 },
+    { at: 300_000_000, pct: 5 },
+  ],
+};
+
+export function getKpiConfig(): KpiConfig {
+  const raw = getSetting(CONFIG_KEY);
+  if (!raw) return DEFAULT_KPI;
+  try {
+    const v = JSON.parse(raw) as Partial<KpiConfig>;
+    const target = Number(v.target);
+    const tiers = (Array.isArray(v.tiers) ? v.tiers : [])
+      .map((t) => ({ at: Number(t?.at), pct: Number(t?.pct) }))
+      .filter((t) => Number.isFinite(t.at) && t.at > 0 && Number.isFinite(t.pct) && t.pct > 0)
+      .sort((a, b) => a.at - b.at);
+    return {
+      target: Number.isFinite(target) && target > 0 ? target : DEFAULT_KPI.target,
+      tiers,
+    };
+  } catch {
+    return DEFAULT_KPI;
+  }
+}
+
+export function setKpiConfig(cfg: KpiConfig) {
+  setSetting(CONFIG_KEY, JSON.stringify(cfg));
+}
+
+/** Điểm XP cho từng việc. Để ở một chỗ cho trang hiển thị luật chơi đọc lại. */
+export const XP = {
+  book: 10,
+  trial: 15,
+  win: 50,
+  checkin: 5,
+} as const;
+
+export const XP_RULES: { label: string; xp: number }[] = [
+  { label: "Đặt lịch học thử (tạo lớp cho khách mới)", xp: XP.book },
+  { label: "Buổi học thử diễn ra (giáo viên điểm danh)", xp: XP.trial },
+  { label: "Khách mới đóng tiền (chốt lớp)", xp: XP.win },
+  { label: "Chấm công văn phòng", xp: XP.checkin },
+];
+
+/** Mỗi cấp cần thêm bấy nhiêu XP. Cấp tính theo XP trong tháng. */
+const XP_PER_LEVEL = 150;
+const LEVEL_TITLES = [
+  "Tân binh",
+  "Tập sự",
+  "Người kết nối",
+  "Thợ săn lịch hẹn",
+  "Cao thủ học thử",
+  "Bậc thầy tư vấn",
+  "Chiến thần chốt lớp",
+  "Ngôi sao trung tâm",
+  "Huyền thoại",
+];
+
+export function levelOf(xp: number) {
+  const level = Math.floor(xp / XP_PER_LEVEL) + 1;
+  const title = LEVEL_TITLES[Math.min(level, LEVEL_TITLES.length) - 1];
+  const into = xp - (level - 1) * XP_PER_LEVEL;
+  return { level, title, into, need: XP_PER_LEVEL, toNext: XP_PER_LEVEL - into };
+}
+
+/* --------------------------------- Dữ liệu -------------------------------- */
+
+export type EventKind = "book" | "trial" | "win" | "checkin";
+
+export interface KpiEvent {
+  staffId: number | null;
+  kind: EventKind;
+  /** Ngày theo giờ trung tâm, YYYY-MM-DD. */
+  date: string;
+  /** Mốc để sắp xếp (YYYY-MM-DD HH:MM khi biết giờ). */
+  at: string;
+  xp: number;
+  /** "Piano · Na (Úc)" — đủ để cả team biết ai vừa làm gì, không lộ SĐT. */
+  label: string;
+}
+
+export interface Badge {
+  icon: string;
+  name: string;
+  hint: string;
+  earned: boolean;
+}
+
+export interface StaffScore {
+  id: number;
+  name: string;
+  xp: number;
+  rank: number;
+  /** Hạng tính tới hết hôm qua — để hiện tăng / giảm hạng. */
+  prevRank: number | null;
+  level: ReturnType<typeof levelOf>;
+  revenue: number;
+  newCustomers: number;
+  booked: number;
+  trials: number;
+  checkins: number;
+  /** % doanh số khách mới của người này trên tổng phần đã gắn người. */
+  share: number;
+  /** Phần thưởng team chia theo tỉ lệ doanh số mang về. */
+  bonus: number;
+  streak: number;
+  badges: Badge[];
+}
+
+export interface Quest {
+  title: string;
+  detail?: string;
+  done: boolean;
+  xp?: number;
+  href?: string;
+}
+
+export interface ThiDuaBoard {
+  month: string;
+  from: string;
+  to: string;
+  isCurrentMonth: boolean;
+  daysLeft: number;
+  config: KpiConfig;
+  team: {
+    revenue: number;
+    /** Doanh số của lớp chưa gắn thực tập sinh nào — vẫn tính cho team. */
+    unassigned: number;
+    expectedByToday: number | null;
+    newCustomers: number;
+    booked: number;
+    trials: number;
+    /** Mốc thưởng đang đạt (null = chưa tới mốc nào). */
+    tier: KpiTier | null;
+    nextTier: KpiTier | null;
+    pool: number;
+  };
+  staff: StaffScore[];
+  feed: KpiEvent[];
+}
+
+interface ClassInfo {
+  id: number;
+  student_name: string;
+  student_phone: string | null;
+  facebook_url: string | null;
+  subject: string;
+  country: string | null;
+  coordinator_id: number | null;
+  source: string;
+  created_at: string;
+  status: string;
+  messenger_url: string | null;
+}
+
+/**
+ * Một khách có thể có nhiều dòng lớp (học T2 và T5 là hai dòng), nên gom theo
+ * số điện thoại, không có thì theo Facebook, cuối cùng mới theo chính lớp.
+ */
+function customerKey(c: Pick<ClassInfo, "id" | "student_phone" | "facebook_url">): string {
+  const digits = (c.student_phone ?? "").replace(/\D/g, "");
+  if (digits.length >= 8) return `p${digits.slice(-9)}`;
+  const fb = (c.facebook_url ?? "").trim().toLowerCase().replace(/\/+$/, "");
+  if (fb) return `f${fb}`;
+  return `c${c.id}`;
+}
+
+/** Tên gọi ngắn: chữ cuối của họ tên ("Nguyễn Thị Na" → "Na"). */
+function shortName(name: string): string {
+  const parts = name
+    .replace(/\s*[-–(].*$/, "")
+    .trim()
+    .split(/\s+/);
+  return parts[parts.length - 1] || name.trim();
+}
+
+function describe(c: ClassInfo): string {
+  return `${c.subject} · ${shortName(c.student_name)}${c.country ? ` (${c.country})` : ""}`;
+}
+
+function loadClasses(): Map<number, ClassInfo> {
+  const rows = db
+    .prepare(
+      `SELECT id, student_name, student_phone, facebook_url, subject, country, coordinator_id,
+              source, created_at, status, messenger_url
+       FROM classes`
+    )
+    .all() as ClassInfo[];
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/**
+ * Doanh số khách mới theo từng khách trong tháng `[from, to]`: khách nào có lần
+ * đóng tiền đầu tiên nằm trong tháng thì mọi khoản họ đóng trong tháng đó đều
+ * tính. Thực tập sinh được ghi là người đặt hẹn của lớp nhận tiền; lớp đó
+ * chưa gắn ai thì mượn người đặt hẹn ở lớp khác của cùng khách.
+ */
+function newCustomerRevenue(classes: Map<number, ClassInfo>, from: string, to: string) {
+  const payments = db
+    .prepare("SELECT class_id, amount, paid_at FROM payments WHERE class_id IS NOT NULL AND amount > 0")
+    .all() as { class_id: number; amount: number; paid_at: string }[];
+
+  const coordinatorByKey = new Map<string, number>();
+  for (const c of classes.values()) {
+    if (c.source !== "center" || !c.coordinator_id) continue;
+    const k = customerKey(c);
+    if (!coordinatorByKey.has(k)) coordinatorByKey.set(k, c.coordinator_id);
+  }
+
+  const firstPaid = new Map<string, string>();
+  for (const p of payments) {
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const k = customerKey(c);
+    const prev = firstPaid.get(k);
+    if (!prev || p.paid_at < prev) firstPaid.set(k, p.paid_at);
+  }
+
+  const customers = new Map<
+    string,
+    { key: string; staffId: number | null; amount: number; firstPaid: string; cls: ClassInfo }
+  >();
+  for (const p of payments) {
+    if (p.paid_at < from || p.paid_at > to) continue;
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const k = customerKey(c);
+    const first = firstPaid.get(k)!;
+    if (first < from || first > to) continue; // khách cũ gia hạn
+    const cur = customers.get(k);
+    if (cur) {
+      cur.amount += p.amount;
+    } else {
+      customers.set(k, {
+        key: k,
+        staffId: c.coordinator_id ?? coordinatorByKey.get(k) ?? null,
+        amount: p.amount,
+        firstPaid: first,
+        cls: c,
+      });
+    }
+  }
+  return [...customers.values()];
+}
+
+function dayBefore(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return toISODate(new Date(y, m - 1, d - 1));
+}
+
+/**
+ * Chuỗi ngày làm liên tục (tính tới hôm nay, hoặc tới hôm qua nếu hôm nay chưa
+ * làm gì). Chủ nhật không có hoạt động thì bỏ qua chứ không làm đứt chuỗi.
+ */
+function streakOf(days: Set<string>, today: string): number {
+  let d = days.has(today) ? today : dayBefore(today);
+  let n = 0;
+  for (let i = 0; i < 400; i++) {
+    const [y, m, dd] = d.split("-").map(Number);
+    const isSunday = new Date(y, m - 1, dd).getDay() === 0;
+    if (days.has(d)) n++;
+    else if (!isSunday) break;
+    d = dayBefore(d);
+  }
+  return n;
+}
+
+/** Bảng thi đua của tháng chứa ngày `monthISO` (YYYY-MM hoặc YYYY-MM-DD). */
+export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
+  const today = todayISO();
+  const base = monthISO && /^\d{4}-\d{2}/.test(monthISO) ? `${monthISO.slice(0, 7)}-01` : today;
+  const { from, to } = monthRangeOf(base);
+  const month = from.slice(0, 7);
+  const isCurrentMonth = today >= from && today <= to;
+  const config = getKpiConfig();
+  const classes = loadClasses();
+
+  const events: KpiEvent[] = [];
+
+  // Đặt lịch học thử = tạo lớp cho khách. Khách học hai buổi một tuần có hai
+  // dòng lớp tạo cùng lúc, chỉ tính một lần.
+  const bookedSeen = new Set<string>();
+  const sortedClasses = [...classes.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  for (const c of sortedClasses) {
+    if (c.source !== "center" || !c.coordinator_id) continue;
+    const local = localFromSqlUtc(c.created_at);
+    const date = local.slice(0, 10);
+    if (date < from || date > to) continue;
+    const k = `${customerKey(c)}|${date}`;
+    if (bookedSeen.has(k)) continue;
+    bookedSeen.add(k);
+    events.push({ staffId: c.coordinator_id, kind: "book", date, at: local, xp: XP.book, label: describe(c) });
+  }
+
+  const trials = db
+    .prepare(
+      `SELECT a.class_id, a.session_date, a.check_out_time FROM attendance a
+       WHERE a.is_trial = 1 AND a.status = 'completed' AND a.session_date BETWEEN ? AND ?`
+    )
+    .all(from, to) as { class_id: number; session_date: string; check_out_time: string | null }[];
+  for (const t of trials) {
+    const c = classes.get(t.class_id);
+    if (!c || c.source !== "center") continue;
+    events.push({
+      staffId: c.coordinator_id,
+      kind: "trial",
+      date: t.session_date,
+      at: `${t.session_date} ${t.check_out_time ?? "23:59"}`,
+      xp: XP.trial,
+      label: describe(c),
+    });
+  }
+
+  const wins = newCustomerRevenue(classes, from, to);
+  for (const w of wins) {
+    events.push({
+      staffId: w.staffId,
+      kind: "win",
+      date: w.firstPaid,
+      at: `${w.firstPaid} 23:59`,
+      xp: XP.win,
+      label: describe(w.cls),
+    });
+  }
+
+  const checkins = db
+    .prepare(
+      `SELECT user_id, work_date, checked_at FROM office_checkins
+       WHERE voided = 0 AND work_date BETWEEN ? AND ?`
+    )
+    .all(from, to) as { user_id: number; work_date: string; checked_at: string }[];
+  // Một ngày chấm công nhiều lần vẫn chỉ cộng một lần, kẻo bấm liên tục để cày điểm.
+  const checkinSeen = new Set<string>();
+  for (const ci of checkins) {
+    const k = `${ci.user_id}|${ci.work_date}`;
+    if (checkinSeen.has(k)) continue;
+    checkinSeen.add(k);
+    events.push({
+      staffId: ci.user_id,
+      kind: "checkin",
+      date: ci.work_date,
+      at: localFromSqlUtc(ci.checked_at),
+      xp: XP.checkin,
+      label: "Chấm công văn phòng",
+    });
+  }
+
+  // Ai có mặt trên bảng: mọi thực tập sinh đang làm, cộng ai khác có điểm.
+  const people = new Map<number, string>();
+  for (const u of db
+    .prepare("SELECT id, name FROM users WHERE role = 'coordinator' AND active = 1")
+    .all() as { id: number; name: string }[])
+    people.set(u.id, u.name);
+  const extraIds = [...new Set(events.map((e) => e.staffId).filter((id): id is number => id != null))].filter(
+    (id) => !people.has(id)
+  );
+  if (extraIds.length) {
+    for (const u of db
+      .prepare(`SELECT id, name FROM users WHERE id IN (${extraIds.map(() => "?").join(",")})`)
+      .all(...extraIds) as { id: number; name: string }[])
+      people.set(u.id, u.name);
+  }
+
+  // Ngày có hoạt động (để tính chuỗi) — nhìn lại 60 ngày, không chỉ trong tháng.
+  const since = toISODate(new Date(Date.now() - 60 * 86_400_000));
+  const activeDays = new Map<number, Set<string>>();
+  const mark = (id: number | null, d: string) => {
+    if (id == null) return;
+    if (!activeDays.has(id)) activeDays.set(id, new Set());
+    activeDays.get(id)!.add(d);
+  };
+  for (const r of db
+    .prepare("SELECT user_id, work_date FROM office_checkins WHERE voided = 0 AND work_date >= ?")
+    .all(since) as { user_id: number; work_date: string }[])
+    mark(r.user_id, r.work_date);
+  for (const c of classes.values()) {
+    if (c.source === "center" && c.coordinator_id) mark(c.coordinator_id, localFromSqlUtc(c.created_at).slice(0, 10));
+  }
+
+  const yesterday = dayBefore(today);
+  const score = (id: number, until: string) =>
+    events.filter((e) => e.staffId === id && e.date <= until).reduce((s, e) => s + e.xp, 0);
+
+  const teamRevenue = wins.reduce((s, w) => s + w.amount, 0);
+  const attributed = wins.filter((w) => w.staffId != null).reduce((s, w) => s + w.amount, 0);
+  const reached = [...config.tiers].reverse().find((t) => teamRevenue >= t.at) ?? null;
+  const nextTier = config.tiers.find((t) => teamRevenue < t.at) ?? null;
+  const pool = reached ? Math.round((teamRevenue * reached.pct) / 100) : 0;
+
+  const staff: StaffScore[] = [...people.entries()].map(([id, name]) => {
+    const mine = events.filter((e) => e.staffId === id);
+    const myWins = wins.filter((w) => w.staffId === id);
+    const revenue = myWins.reduce((s, w) => s + w.amount, 0);
+    const xp = mine.reduce((s, e) => s + e.xp, 0);
+    const share = attributed > 0 ? revenue / attributed : 0;
+    return {
+      id,
+      name,
+      xp,
+      rank: 0,
+      prevRank: null,
+      level: levelOf(xp),
+      revenue,
+      newCustomers: myWins.length,
+      booked: mine.filter((e) => e.kind === "book").length,
+      trials: mine.filter((e) => e.kind === "trial").length,
+      checkins: mine.filter((e) => e.kind === "checkin").length,
+      share,
+      bonus: Math.round(pool * share),
+      streak: isCurrentMonth ? streakOf(activeDays.get(id) ?? new Set(), today) : 0,
+      badges: [],
+    };
+  });
+
+  const byScore = (until: string) =>
+    [...staff]
+      .map((s) => ({ id: s.id, xp: until === to ? s.xp : score(s.id, until), revenue: s.revenue }))
+      .sort((a, b) => b.xp - a.xp || b.revenue - a.revenue);
+  byScore(to).forEach((r, i) => (staff.find((s) => s.id === r.id)!.rank = i + 1));
+  if (isCurrentMonth && today > from) {
+    byScore(yesterday).forEach((r, i) => (staff.find((s) => s.id === r.id)!.prevRank = i + 1));
+  }
+  staff.sort((a, b) => a.rank - b.rank);
+
+  for (const s of staff) {
+    const countries = new Set(wins.filter((w) => w.staffId === s.id && w.cls.country).map((w) => w.cls.country));
+    s.badges = [
+      { icon: "🌱", name: "Khai trương", hint: "Đặt lịch học thử đầu tiên trong tháng", earned: s.booked >= 1 },
+      { icon: "🔥", name: "Chuỗi 7 ngày", hint: "Làm việc 7 ngày liên tục", earned: s.streak >= 7 },
+      { icon: "⚡", name: "10 buổi học thử", hint: "10 buổi học thử diễn ra trong tháng", earned: s.trials >= 10 },
+      { icon: "🎯", name: "5 khách mới", hint: "5 khách mới đóng tiền trong tháng", earned: s.newCustomers >= 5 },
+      { icon: "💰", name: "50 triệu", hint: "Mang về 50 triệu doanh số khách mới", earned: s.revenue >= 50_000_000 },
+      { icon: "🌏", name: "3 nước", hint: "Khách mới ở 3 nước khác nhau", earned: countries.size >= 3 },
+      { icon: "👑", name: "Top 1", hint: "Đứng đầu bảng xếp hạng", earned: s.rank === 1 && s.xp > 0 },
+      { icon: "🚀", name: "Cấp 10", hint: "Đạt cấp 10 trong tháng", earned: s.level.level >= 10 },
+    ];
+  }
+
+  const [ty, tm] = to.split("-").map(Number);
+  const daysInMonth = new Date(ty, tm, 0).getDate();
+  const dayOfMonth = Number(today.slice(8, 10));
+
+  return {
+    month,
+    from,
+    to,
+    isCurrentMonth,
+    daysLeft: isCurrentMonth ? daysInMonth - dayOfMonth : 0,
+    config,
+    team: {
+      revenue: teamRevenue,
+      unassigned: teamRevenue - attributed,
+      expectedByToday: isCurrentMonth ? Math.round((config.target * dayOfMonth) / daysInMonth) : null,
+      newCustomers: wins.length,
+      booked: events.filter((e) => e.kind === "book").length,
+      trials: events.filter((e) => e.kind === "trial").length,
+      tier: reached,
+      nextTier,
+      pool,
+    },
+    staff,
+    feed: events
+      .filter((e) => e.kind !== "checkin" && e.staffId != null)
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 8),
+  };
+}
+
+/** Việc nên làm hôm nay của một thực tập sinh — lấy từ dữ liệu thật. */
+export function questsFor(userId: number): Quest[] {
+  const today = todayISO();
+  const checkedIn = !!db
+    .prepare("SELECT 1 FROM office_checkins WHERE user_id = ? AND work_date = ? AND voided = 0")
+    .get(userId, today);
+  const classes = [...loadClasses().values()].filter((c) => c.coordinator_id === userId && c.source === "center");
+  const bookedToday = classes.some((c) => localFromSqlUtc(c.created_at).slice(0, 10) === today);
+
+  const recent = toISODate(new Date(Date.now() - 45 * 86_400_000));
+  const fresh = classes.filter(
+    (c) => c.status === "active" && localFromSqlUtc(c.created_at).slice(0, 10) >= recent
+  );
+  const group = (list: ClassInfo[]) => {
+    const seen = new Map<string, ClassInfo>();
+    for (const c of list) if (!seen.has(customerKey(c))) seen.set(customerKey(c), c);
+    return [...seen.values()];
+  };
+  const noGroup = group(fresh.filter((c) => !c.messenger_url));
+  const noCountry = group(fresh.filter((c) => !c.country));
+  const names = (list: ClassInfo[]) =>
+    list
+      .slice(0, 3)
+      .map((c) => `${c.subject} ${shortName(c.student_name)}`)
+      .join(", ") + (list.length > 3 ? ` và ${list.length - 3} lớp nữa` : "");
+
+  return [
+    { title: "Chấm công văn phòng", done: checkedIn, xp: XP.checkin, href: "/admin/cham-cong" },
+    { title: "Đặt ít nhất 1 lịch học thử", done: bookedToday, xp: XP.book, href: "/admin/tao-lop" },
+    {
+      title: noGroup.length ? `Tạo link nhóm cho ${noGroup.length} lớp mới` : "Lớp mới nào cũng đã có link nhóm",
+      detail: noGroup.length ? names(noGroup) : undefined,
+      done: noGroup.length === 0,
+      href: "/admin/lop-cua-toi",
+    },
+    {
+      title: noCountry.length ? `Bổ sung quốc gia cho ${noCountry.length} khách` : "Khách nào cũng đã có quốc gia",
+      detail: noCountry.length ? names(noCountry) : undefined,
+      done: noCountry.length === 0,
+      href: "/admin/lop-cua-toi",
+    },
+  ];
+}
