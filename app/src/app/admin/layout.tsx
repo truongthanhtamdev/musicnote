@@ -131,7 +131,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       : []),
     // Doanh thu là mục duy nhất của riêng chủ trung tâm.
     ...(isOwner
-      ? [{ href: "/admin/finance", label: "Doanh thu", icon: <IconChart className={ICON} /> }]
+      ? [
+          { href: "/admin/finance", label: "Doanh thu", icon: <IconChart className={ICON} /> },
+          { href: "/admin/lich-su-thu", label: "Lịch sử thanh toán", icon: <IconWallet className={ICON} /> },
+        ]
       : []),
     { href: "/admin/import", label: "Nhập dữ liệu", icon: <IconUpload className={ICON} /> },
     ...(canManage

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/guard";
 import {
   listPayments,
@@ -121,7 +122,15 @@ export default async function FinancePage({
             </div>
           </Card>
           <Card padded={false}>
-            <CardHeader title="Danh sách thu" count={payments.length} />
+            <CardHeader
+              title="Danh sách thu"
+              count={payments.length}
+              action={
+                <Link href={`/admin/lich-su-thu?from=${from}&to=${to}`} className="text-xs font-semibold text-wood-700 hover:underline">
+                  Soát kỹ, đối chiếu bill →
+                </Link>
+              }
+            />
             <div className="divide-y divide-navy-100 max-h-96 overflow-y-auto scroll-thin">
               {payments.map((p) => (
                 <PaymentRow

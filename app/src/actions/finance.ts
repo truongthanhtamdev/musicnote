@@ -304,3 +304,31 @@ export async function attachBillAction(paymentId: number, dataUrl: string): Prom
   revalidatePath("/admin/lop-cua-toi");
   return {};
 }
+
+/**
+ * Đánh dấu chủ trung tâm đã đối chiếu khoản thu với sao kê ngân hàng (hoặc bỏ
+ * đánh dấu). Chỉ chủ trung tâm — đây là bước kiểm tiền thật đã vào tài khoản.
+ */
+export async function setPaymentVerifiedAction(id: number, verified: boolean): Promise<{ error?: string }> {
+  const session = await assertRole(["admin"]);
+  const row = db
+    .prepare(
+      "SELECT p.amount, p.paid_at, c.student_name FROM payments p LEFT JOIN classes c ON c.id = p.class_id WHERE p.id = ?"
+    )
+    .get(id) as { amount: number; paid_at: string; student_name: string | null } | undefined;
+  if (!row) return { error: "Không tìm thấy khoản thu" };
+  db.prepare("UPDATE payments SET verified_at = ?, verified_by = ? WHERE id = ?").run(
+    verified ? new Date().toISOString().slice(0, 19).replace("T", " ") : null,
+    verified ? session.userId : null,
+    id
+  );
+  logAudit(
+    session,
+    "hoc_phi",
+    `${verified ? "Đã đối chiếu" : "Bỏ đối chiếu"} khoản thu ${formatVND(row.amount)} ngày ${row.paid_at}${
+      row.student_name ? ` — ${row.student_name}` : ""
+    }`
+  );
+  revalidatePath("/admin/lich-su-thu");
+  return {};
+}

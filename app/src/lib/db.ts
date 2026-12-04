@@ -463,6 +463,9 @@ function migrate() {
   ensureColumn("payments", "recorded_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
   // Ảnh bill chuyển khoản / biên nhận của khoản thu (tên tệp trong DATA_DIR/bills).
   ensureColumn("payments", "bill_photo", "TEXT");
+  // Chủ trung tâm đã đối chiếu khoản thu với sao kê ngân hàng chưa (giờ UTC) và ai đối chiếu.
+  ensureColumn("payments", "verified_at", "TEXT");
+  ensureColumn("payments", "verified_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
   ensureColumn("attendance", "rescheduled_to_date", "TEXT");
   ensureColumn("attendance", "rescheduled_to_time", "TEXT");
   ensureColumn("classes", "trial_pending", "INTEGER NOT NULL DEFAULT 0");
