@@ -33,6 +33,8 @@ export interface KpiConfig {
   fundPct: number;
   /** Quỹ bắt đầu tích luỹ từ tháng nào (YYYY-MM). */
   fundStart: string;
+  /** Nhiệm vụ tuần: mỗi thực tập sinh nộp bấy nhiêu clip (0 = tắt). */
+  clipsPerWeek: number;
 }
 
 /**
@@ -53,6 +55,7 @@ export const DEFAULT_KPI: KpiConfig = {
   ],
   fundPct: 2,
   fundStart: "2026-12",
+  clipsPerWeek: 3,
 };
 
 export function getKpiConfig(): KpiConfig {
@@ -66,10 +69,12 @@ export function getKpiConfig(): KpiConfig {
       .filter((t) => Number.isFinite(t.at) && t.at > 0 && Number.isFinite(t.pct) && t.pct > 0)
       .sort((a, b) => a.at - b.at);
     const fundPct = Number(v.fundPct);
+    const clips = Number(v.clipsPerWeek);
     return {
       target: Number.isFinite(target) && target > 0 ? target : DEFAULT_KPI.target,
       tiers,
       fundPct: Number.isFinite(fundPct) && fundPct >= 0 && fundPct <= 100 ? fundPct : DEFAULT_KPI.fundPct,
+      clipsPerWeek: Number.isInteger(clips) && clips >= 0 && clips <= 50 ? clips : DEFAULT_KPI.clipsPerWeek,
       fundStart: typeof v.fundStart === "string" && /^\d{4}-\d{2}$/.test(v.fundStart) ? v.fundStart : DEFAULT_KPI.fundStart,
     };
   } catch {
@@ -87,6 +92,7 @@ export const XP = {
   trial: 15,
   win: 50,
   checkin: 5,
+  clip: 10,
 } as const;
 
 export const XP_RULES: { label: string; xp: number }[] = [
@@ -94,6 +100,7 @@ export const XP_RULES: { label: string; xp: number }[] = [
   { label: "Buổi học thử diễn ra (giáo viên điểm danh)", xp: XP.trial },
   { label: "Khách mới đóng tiền (chốt lớp)", xp: XP.win },
   { label: "Chấm công văn phòng", xp: XP.checkin },
+  { label: "Nộp clip học viên (trang Clip)", xp: XP.clip },
 ];
 
 /** Mỗi cấp cần thêm bấy nhiêu XP. Cấp tính theo XP trong tháng. */
@@ -119,7 +126,7 @@ export function levelOf(xp: number) {
 
 /* --------------------------------- Dữ liệu -------------------------------- */
 
-export type EventKind = "book" | "trial" | "win" | "checkin";
+export type EventKind = "book" | "trial" | "win" | "checkin" | "clip";
 
 export interface KpiEvent {
   staffId: number | null;
@@ -153,6 +160,9 @@ export interface StaffScore {
   booked: number;
   trials: number;
   checkins: number;
+  /** Clip nộp trong tháng / trong tuần này. */
+  clips: number;
+  clipsWeek: number;
   /** % doanh số khách mới của người này trên tổng phần đã gắn người. */
   share: number;
   /** Phần thưởng team chia theo tỉ lệ doanh số mang về. */
@@ -450,6 +460,22 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
     });
   }
 
+  for (const c of db
+    .prepare("SELECT created_by, created_at, title, platform FROM clips WHERE created_by IS NOT NULL")
+    .all() as { created_by: number; created_at: string; title: string | null; platform: string }[]) {
+    const local = localFromSqlUtc(c.created_at);
+    const date = local.slice(0, 10);
+    if (date < from || date > to) continue;
+    events.push({
+      staffId: c.created_by,
+      kind: "clip",
+      date,
+      at: local,
+      xp: XP.clip,
+      label: c.title || `clip ${c.platform}`,
+    });
+  }
+
   // Ai có mặt trên bảng: mọi thực tập sinh đang làm, cộng ai khác có điểm.
   const people = new Map<number, string>();
   for (const u of db
@@ -525,6 +551,8 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       booked: mine.filter((e) => e.kind === "book").length,
       trials: mine.filter((e) => e.kind === "trial").length,
       checkins: mine.filter((e) => e.kind === "checkin").length,
+      clips: mine.filter((e) => e.kind === "clip").length,
+      clipsWeek: isCurrentMonth ? clipWeekProgress(id).count : 0,
       share,
       bonus: Math.round(pool * share),
       streak: isCurrentMonth ? streakOf(activeDays.get(id) ?? new Set(), today) : 0,
@@ -553,6 +581,12 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       { icon: "🌏", name: "3 nước", hint: "Khách mới ở 3 nước khác nhau", earned: countries.size >= 3 },
       { icon: "👑", name: "Top 1", hint: "Đứng đầu bảng xếp hạng", earned: s.rank === 1 && s.xp > 0 },
       { icon: "🚀", name: "Cấp 10", hint: "Đạt cấp 10 trong tháng", earned: s.level.level >= 10 },
+      {
+        icon: "🎬",
+        name: "Đủ clip tuần",
+        hint: `Nộp đủ ${config.clipsPerWeek} clip trong tuần này`,
+        earned: config.clipsPerWeek > 0 && s.clipsWeek >= config.clipsPerWeek,
+      },
     ];
   }
 
@@ -596,6 +630,30 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
   };
 }
 
+/** Thứ Hai đầu tuần (YYYY-MM-DD) của ngày `iso`. */
+function mondayOf(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const back = (dt.getDay() + 6) % 7;
+  return toISODate(new Date(y, m - 1, d - back));
+}
+
+/** Số clip một người đã nộp trong tuần này (thứ Hai → Chủ nhật). */
+export function clipWeekProgress(userId: number): { count: number; label: string } {
+  const today = todayISO();
+  const mon = mondayOf(today);
+  const [y, m, d] = mon.split("-").map(Number);
+  const sun = toISODate(new Date(y, m - 1, d + 6));
+  const count = (
+    db.prepare("SELECT created_at FROM clips WHERE created_by = ?").all(userId) as { created_at: string }[]
+  ).filter((c) => {
+    const date = localFromSqlUtc(c.created_at).slice(0, 10);
+    return date >= mon && date <= sun;
+  }).length;
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  return { count, label: `${dm(mon)}–${dm(sun)}` };
+}
+
 /** Việc nên làm hôm nay của một thực tập sinh — lấy từ dữ liệu thật. */
 export function questsFor(userId: number): Quest[] {
   const today = todayISO();
@@ -622,7 +680,21 @@ export function questsFor(userId: number): Quest[] {
       .map((c) => `${c.subject} ${shortName(c.student_name)}`)
       .join(", ") + (list.length > 3 ? ` và ${list.length - 3} lớp nữa` : "");
 
+  const clipTarget = getKpiConfig().clipsPerWeek;
+  const week = clipWeekProgress(userId);
+
   return [
+    ...(clipTarget > 0
+      ? [
+          {
+            title: `Nhiệm vụ tuần: nộp ${clipTarget} clip (${Math.min(week.count, clipTarget)}/${clipTarget})`,
+            detail: week.count >= clipTarget ? `Đã đủ clip tuần ${week.label}` : `Tuần ${week.label} · dán link ở trang Clip học viên`,
+            done: week.count >= clipTarget,
+            xp: XP.clip,
+            href: "/admin/clip",
+          },
+        ]
+      : []),
     { title: "Chấm công văn phòng", done: checkedIn, xp: XP.checkin, href: "/admin/cham-cong" },
     { title: "Đặt ít nhất 1 lịch học thử", done: bookedToday, xp: XP.book, href: "/admin/tao-lop" },
     {

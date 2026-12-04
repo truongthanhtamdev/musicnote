@@ -166,14 +166,19 @@ export async function saveKpiConfigAction(
   const fundStart = String(formData.get("fund_start") ?? "");
   if (!/^\d{4}-\d{2}$/.test(fundStart)) return { error: "Chọn tháng bắt đầu tích luỹ quỹ" };
 
-  const cfg = { target: Math.round(target * 1_000_000), tiers, fundPct, fundStart };
+  const clipsPerWeek = Number(String(formData.get("clips_per_week") ?? "0").trim() || 0);
+  if (!Number.isInteger(clipsPerWeek) || clipsPerWeek < 0 || clipsPerWeek > 50) {
+    return { error: "Số clip mỗi tuần phải là số nguyên từ 0 đến 50" };
+  }
+
+  const cfg = { target: Math.round(target * 1_000_000), tiers, fundPct, fundStart, clipsPerWeek };
   setKpiConfig(cfg);
   logAudit(
     session,
     "luong",
     `Đổi KPI team: mục tiêu ${formatVND(cfg.target)}; ${
       tiers.map((t) => `vượt ${formatVND(t.at)} thưởng thêm ${t.pct}%`).join(", ") || "không có mốc thưởng"
-    }; quỹ team ${fundPct}% từ tháng ${fundStart}`
+    }; quỹ team ${fundPct}% từ tháng ${fundStart}; ${clipsPerWeek} clip/tuần`
   );
   revalidatePath("/admin/thi-dua");
   return { success: true };

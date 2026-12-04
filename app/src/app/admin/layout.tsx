@@ -182,6 +182,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     "/admin/lop-cua-toi",
     "/admin/thu-nhap",
     "/admin/thi-dua",
+    "/admin/clip",
     "/account/telegram",
   ];
   const visibleLinks = canManage

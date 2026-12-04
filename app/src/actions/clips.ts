@@ -12,6 +12,14 @@ import type { FormState } from "./teachers";
 function refresh() {
   revalidatePath("/");
   revalidatePath("/admin/clip");
+  revalidatePath("/admin/thi-dua");
+}
+
+/** Quản lý sửa mọi clip; nhân viên đặt hẹn chỉ sửa / xoá clip chính mình thêm. */
+function assertOwnClip(session: { role: string; userId: number }, id: number) {
+  if (MANAGE_ROLES.includes(session.role as (typeof MANAGE_ROLES)[number])) return;
+  const row = db.prepare("SELECT created_by FROM clips WHERE id = ?").get(id) as { created_by: number | null } | undefined;
+  if (row?.created_by !== session.userId) throw new Error("Bạn chỉ sửa được clip do chính mình thêm");
 }
 
 export async function addClipAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -19,7 +27,9 @@ export async function addClipAction(_prev: FormState, formData: FormData): Promi
   const raw = String(formData.get("url") || "").trim().slice(0, 500);
   const title = String(formData.get("title") || "").trim().slice(0, 120);
   const subject = canonicalSubject(String(formData.get("subject") || "").trim().slice(0, 40));
-  const isPublic = formData.get("is_public") === "on" ? 1 : 0;
+  // Thực tập sinh nộp clip để tính nhiệm vụ tuần; hiện lên trang chủ là việc
+  // của Quản lý duyệt (phải chắc phụ huynh đã đồng ý đăng công khai).
+  const isPublic = MANAGE_ROLES.includes(session.role) && formData.get("is_public") === "on" ? 1 : 0;
   if (!raw) return { error: "Dán link clip vào trước nhé" };
 
   let parsed = parseClipUrl(raw);
@@ -58,20 +68,22 @@ export async function addClipAction(_prev: FormState, formData: FormData): Promi
 }
 
 export async function setClipPublicAction(id: number, isPublic: boolean) {
-  const session = await assertRole(ADMIN_AREA_ROLES);
+  const session = await assertRole(MANAGE_ROLES);
   db.prepare("UPDATE clips SET is_public = ? WHERE id = ?").run(isPublic ? 1 : 0, id);
   logAudit(session, "he_thong", `${isPublic ? "Hiện" : "Ẩn"} clip #${id} trên trang chủ`);
   refresh();
 }
 
 export async function setClipTitleAction(id: number, title: string) {
-  await assertRole(ADMIN_AREA_ROLES);
+  const session = await assertRole(ADMIN_AREA_ROLES);
+  assertOwnClip(session, id);
   db.prepare("UPDATE clips SET title = ? WHERE id = ?").run(title.trim().slice(0, 120) || null, id);
   refresh();
 }
 
 export async function deleteClipAction(id: number) {
   const session = await assertRole(ADMIN_AREA_ROLES);
+  assertOwnClip(session, id);
   db.prepare("DELETE FROM clips WHERE id = ?").run(id);
   logAudit(session, "he_thong", `Xoá clip #${id}`);
   refresh();

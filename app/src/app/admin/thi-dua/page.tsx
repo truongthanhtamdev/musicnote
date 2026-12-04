@@ -29,6 +29,7 @@ const KIND_TEXT: Record<KpiEvent["kind"], { icon: string; verb: string }> = {
   trial: { icon: "🎹", verb: "có buổi học thử xong" },
   win: { icon: "🎉", verb: "chốt khách mới" },
   checkin: { icon: "🕘", verb: "chấm công" },
+  clip: { icon: "🎬", verb: "nộp clip" },
 };
 
 function whenText(date: string): string {
@@ -355,6 +356,7 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
                     <th className="px-2 py-2.5 text-right">Đặt hẹn</th>
                     <th className="px-2 py-2.5 text-right">Học thử</th>
                     <th className="px-2 py-2.5 text-right">Khách mới</th>
+                    {config.clipsPerWeek > 0 && <th className="px-2 py-2.5 text-right">Clip tuần</th>}
                     <th className="px-4 py-2.5">Huy hiệu</th>
                   </tr>
                 </thead>
@@ -397,6 +399,15 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
                       <td className="px-2 py-2.5 text-right tabular">{s.booked}</td>
                       <td className="px-2 py-2.5 text-right tabular">{s.trials}</td>
                       <td className="px-2 py-2.5 text-right tabular font-semibold">{s.newCustomers}</td>
+                      {config.clipsPerWeek > 0 && (
+                        <td
+                          className={`px-2 py-2.5 text-right tabular font-semibold ${
+                            s.clipsWeek >= config.clipsPerWeek ? "text-mint-600" : "text-amber-700"
+                          }`}
+                        >
+                          {s.clipsWeek}/{config.clipsPerWeek}
+                        </td>
+                      )}
                       <td className="px-4 py-2.5 whitespace-nowrap text-base">
                         {s.badges
                           .filter((b) => b.earned)

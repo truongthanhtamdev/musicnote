@@ -101,6 +101,21 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
         </div>
       </div>
 
+      <div>
+        <label className={label} htmlFor="kpi-clips">
+          Nhiệm vụ tuần: số clip mỗi thực tập sinh phải nộp (0 = tắt)
+        </label>
+        <div className="w-28">
+          <input
+            id="kpi-clips"
+            name="clips_per_week"
+            inputMode="numeric"
+            defaultValue={String(config.clipsPerWeek)}
+            className={`${field} tabular`}
+          />
+        </div>
+      </div>
+
       {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
       {state.success && (
         <p className="text-sm text-mint-600">Đã lưu mục tiêu.</p>

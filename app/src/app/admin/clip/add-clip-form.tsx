@@ -8,7 +8,7 @@ import { btn, field, label } from "@/components/ui";
 
 const initialState: FormState = {};
 
-export default function AddClipForm() {
+export default function AddClipForm({ canPublish = true }: { canPublish?: boolean }) {
   const [state, formAction, pending] = useActionState(addClipAction, initialState);
   // Ô có state riêng để báo lỗi không làm mất link vừa dán (form tự xoá trắng
   // sau mỗi lần gửi); thêm xong thì mới xoá.
@@ -74,12 +74,19 @@ export default function AddClipForm() {
         </div>
       </div>
 
-      <label className="flex items-start gap-2.5 text-sm text-ink-700">
-        <input type="checkbox" name="is_public" defaultChecked className="mt-0.5 w-4 h-4 accent-wood-500" />
-        <span>
-          <b>Hiện trên trang chủ</b> — học viên / phụ huynh đã đồng ý cho đăng công khai.
-        </span>
-      </label>
+      {canPublish ? (
+        <label className="flex items-start gap-2.5 text-sm text-ink-700">
+          <input type="checkbox" name="is_public" defaultChecked className="mt-0.5 w-4 h-4 accent-wood-500" />
+          <span>
+            <b>Hiện trên trang chủ</b> — học viên / phụ huynh đã đồng ý cho đăng công khai.
+          </span>
+        </label>
+      ) : (
+        <p className="text-xs text-ink-500">
+          Clip được tính vào nhiệm vụ tuần ngay khi thêm. Quản lý duyệt xong (phụ huynh đồng ý đăng công khai) thì clip
+          mới hiện trên trang chủ.
+        </p>
+      )}
 
       {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
       {state.success && <p className="text-sm text-mint-600">Đã thêm clip.</p>}
