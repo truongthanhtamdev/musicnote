@@ -201,6 +201,10 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
         </div>
         <div className="space-y-5">
           <PackageWidget
+            // Số gói đổi ở chỗ khác (gia hạn cộng buổi, chỉnh số đã học) thì dựng
+            // lại widget để các ô trong form không giữ số cũ — lỡ bấm "Cập nhật
+            // gói học" là ghi đè gói về số cũ.
+            key={progress ? `${progress.packageId}-${progress.registered}-${progress.bonus}-${progress.courseCount}-${progress.used}` : "none"}
             classId={cls.id}
             subject={cls.subject}
             progress={progress}

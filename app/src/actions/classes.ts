@@ -29,6 +29,7 @@ import {
   ADMIN_AREA_ROLES,
 } from "@/lib/types";
 import { logAudit } from "@/lib/audit";
+import { saveBillPhoto } from "@/lib/bills";
 import { contactEmailOf, meetingLinkMail, queueMail } from "@/lib/mail";
 import {
   awardConversionForClass,
@@ -730,6 +731,80 @@ export async function renewPackageAction(packageId: number, totalSessions: numbe
     packageId
   );
   revalidatePath("/admin/classes");
+}
+
+/**
+ * Gia hạn bằng cách CỘNG THÊM buổi vào gói đang học: khách học tới buổi 19/20
+ * rồi đăng ký thêm 50 buổi → gói thành 19/70, còn 51 buổi. Khác "làm mới" (đếm
+ * lại từ 0) ở chỗ không mất buổi khách còn dư. Ghi luôn khoản thu (nếu có) kèm
+ * ảnh bill. Mọi lịch học dùng chung gói đều thấy số mới.
+ */
+export async function addPackageSessionsAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const classId = Number(formData.get("class_id"));
+  const session = await assertClassEditor(classId);
+  const add = Number(formData.get("add_sessions") || 0);
+  const addBonus = Number(formData.get("add_bonus") || 0);
+  const amount = Number(formData.get("amount") || 0);
+  const paidAt = String(formData.get("paid_at") || "");
+  const note = String(formData.get("note") || "").trim();
+  const bill = String(formData.get("bill") || "");
+
+  if (!Number.isInteger(add) || add <= 0 || add > 1000) return { error: "Nhập số buổi khách đăng ký thêm" };
+  if (!Number.isInteger(addBonus) || addBonus < 0) return { error: "Số buổi tặng thêm không hợp lệ" };
+  if (!Number.isFinite(amount) || amount < 0) return { error: "Số tiền không hợp lệ" };
+  if (amount > 0) {
+    if (!MANAGE_ROLES.includes(session.role)) return { error: "Chỉ Quản lý trở lên mới ghi nhận được học phí ở đây" };
+    if (!paidAt) return { error: "Vui lòng chọn ngày đóng học phí" };
+  }
+
+  const cls = db.prepare("SELECT package_id, student_name, subject FROM classes WHERE id = ?").get(classId) as
+    | { package_id: number | null; student_name: string; subject: string }
+    | undefined;
+  if (!cls) return { error: "Không tìm thấy lớp học" };
+  if (!cls.package_id) return { error: "Lớp chưa có gói — đăng ký gói ở ô bên trên trước" };
+  const pkg = db.prepare("SELECT total_sessions, bonus_sessions FROM packages WHERE id = ?").get(cls.package_id) as
+    | { total_sessions: number; bonus_sessions: number }
+    | undefined;
+  if (!pkg) return { error: "Không tìm thấy gói học" };
+
+  let paymentId: number | null = null;
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE packages SET total_sessions = total_sessions + ?, bonus_sessions = bonus_sessions + ?,
+                           course_count = course_count + 1 WHERE id = ?`
+    ).run(add, addBonus, cls.package_id);
+    if (amount > 0) {
+      paymentId = Number(
+        db
+          .prepare("INSERT INTO payments (class_id, amount, paid_at, note, recorded_by) VALUES (?, ?, ?, ?, ?)")
+          .run(classId, amount, paidAt, note || `Gia hạn thêm ${add} buổi`, session.userId).lastInsertRowid
+      );
+    }
+  })();
+
+  let billError: string | null = null;
+  if (paymentId && bill) {
+    billError = saveBillPhoto(paymentId, bill);
+  }
+
+  const newTotal = pkg.total_sessions + add;
+  logAudit(
+    session,
+    "hoc_phi",
+    `Gia hạn ${cls.student_name} (${cls.subject}): thêm ${add} buổi${addBonus ? ` + ${addBonus} tặng` : ""} → gói ${newTotal} buổi${
+      amount > 0 ? `, thu ${formatVND(amount)} ngày ${paidAt}` : ""
+    }`
+  );
+  revalidatePath("/admin/classes");
+  revalidatePath(`/admin/classes/${classId}`);
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin/lich-su-thu");
+  revalidatePath("/teacher");
+  if (billError) return { success: true, error: `Đã gia hạn và ghi tiền, nhưng chưa lưu được ảnh bill (${billError}).` };
+  return { success: true };
 }
 
 /** Attach this class to another class's existing package pool (student who studies 2-3 buổi/tuần sharing one gói học). */

@@ -14,6 +14,7 @@ import { PACKAGE_OPTIONS, getSuggestedPackagePrice } from "@/lib/types";
 import { todayISO, formatVND } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import type { PackageProgress, TuitionStatus } from "@/lib/queries";
+import AddSessionsForm from "./add-sessions-form";
 
 const initialState: FormState = {};
 
@@ -306,13 +307,18 @@ export default function PackageWidget({
                 type="button"
                 disabled={isPending || saving}
                 onClick={() => {
-                  if (confirm(`Đặt lại thành gói mới ${progress.total} tiết, tính từ hôm nay?`)) {
+                  if (
+                    confirm(
+                      `Làm mới gói ${progress.total} tiết, đếm lại từ 0 tính từ hôm nay?\n\n` +
+                        `Số buổi còn dư (${progress.remaining}) sẽ mất. Nếu khách đăng ký thêm buổi mà vẫn giữ buổi còn dư thì bấm "Gia hạn: đăng ký thêm buổi".`
+                    )
+                  ) {
                     startTransition(() => renewPackageAction(progress.packageId, progress.total));
                   }
                 }}
                 className="text-sm border border-navy-200 text-ink-600 hover:bg-ivory-100 rounded-lg px-3 py-1.5"
               >
-                Gia hạn (làm mới)
+                Làm mới (đếm lại từ 0)
               </button>
               <button
                 type="button"
@@ -330,6 +336,18 @@ export default function PackageWidget({
           )}
         </div>
       </form>
+
+      {progress && (
+        <div className="mt-3 pt-3 border-t border-navy-100">
+          <AddSessionsForm
+            classId={classId}
+            subject={subject}
+            used={progress.used}
+            total={progress.total}
+            canRecordPayment={canRecordPayment}
+          />
+        </div>
+      )}
 
       {siblingsWithPackage.length > 0 && (
         <div className="mt-3 pt-3 border-t border-navy-100">
