@@ -20,25 +20,39 @@ import { localFromSqlUtc, monthRangeOf, todayISO, toISODate } from "./format";
 export interface KpiTier {
   /** Doanh số khách mới cả team phải đạt (đồng). */
   at: number;
-  /** % trích thưởng cho cả team khi đạt mốc. */
+  /** % thưởng THÊM khi vượt mốc — cộng dồn với các mốc thấp hơn. */
   pct: number;
 }
 
 export interface KpiConfig {
   /** Mục tiêu doanh số khách mới cả team trong tháng. */
   target: number;
-  /** Các mốc thưởng, tăng dần. Đạt mốc cao hơn thì lấy % của mốc cao hơn. */
+  /** Các mốc thưởng, tăng dần. Vượt mốc nào thì cộng thêm % của mốc đó. */
   tiers: KpiTier[];
+  /** % doanh số khách mới mỗi tháng góp vào quỹ team (ăn uống, đi chơi). 0 = không có quỹ. */
+  fundPct: number;
+  /** Quỹ bắt đầu tích luỹ từ tháng nào (YYYY-MM). */
+  fundStart: string;
 }
 
-const CONFIG_KEY = "kpi_team_config";
+/**
+ * Đổi tên khoá khi đổi cách hiểu mốc thưởng (trước: lấy % của mốc cao nhất;
+ * nay: % các mốc cộng dồn) — cấu hình cũ lưu theo cách hiểu cũ thì bỏ, kẻo
+ * 2% + 5% bị cộng thành 7%.
+ */
+const CONFIG_KEY = "kpi_team_config_v2";
+
+/** Hạng mục chi phí ghi lúc tiêu quỹ team — trừ vào số dư quỹ. */
+export const FUND_EXPENSE_CATEGORY = "Quỹ team (ăn uống, đi chơi)";
 
 export const DEFAULT_KPI: KpiConfig = {
   target: 300_000_000,
   tiers: [
-    { at: 200_000_000, pct: 2 },
-    { at: 300_000_000, pct: 5 },
+    { at: 100_000_000, pct: 1 },
+    { at: 300_000_000, pct: 2 },
   ],
+  fundPct: 2,
+  fundStart: "2026-12",
 };
 
 export function getKpiConfig(): KpiConfig {
@@ -51,9 +65,12 @@ export function getKpiConfig(): KpiConfig {
       .map((t) => ({ at: Number(t?.at), pct: Number(t?.pct) }))
       .filter((t) => Number.isFinite(t.at) && t.at > 0 && Number.isFinite(t.pct) && t.pct > 0)
       .sort((a, b) => a.at - b.at);
+    const fundPct = Number(v.fundPct);
     return {
       target: Number.isFinite(target) && target > 0 ? target : DEFAULT_KPI.target,
       tiers,
+      fundPct: Number.isFinite(fundPct) && fundPct >= 0 && fundPct <= 100 ? fundPct : DEFAULT_KPI.fundPct,
+      fundStart: typeof v.fundStart === "string" && /^\d{4}-\d{2}$/.test(v.fundStart) ? v.fundStart : DEFAULT_KPI.fundStart,
     };
   } catch {
     return DEFAULT_KPI;
@@ -165,12 +182,27 @@ export interface ThiDuaBoard {
     unassigned: number;
     expectedByToday: number | null;
     newCustomers: number;
+    /** Khách mới đóng tiền mà đã từng học thử — tử số của tỉ lệ chốt. */
+    trialWins: number;
     booked: number;
     trials: number;
-    /** Mốc thưởng đang đạt (null = chưa tới mốc nào). */
-    tier: KpiTier | null;
+    /** Các mốc đã vượt (cộng dồn %). */
+    reached: KpiTier[];
+    /** Tổng % thưởng team đang được hưởng. */
+    pct: number;
     nextTier: KpiTier | null;
     pool: number;
+  };
+  fund: {
+    pct: number;
+    start: string;
+    /** Phần góp của tháng đang xem (tháng này thì còn tăng). */
+    thisMonth: number;
+    /** Tổng đã góp từ tháng bắt đầu tới nay. */
+    accumulated: number;
+    /** Đã chi (chi phí hạng mục quỹ team ghi ở trang Doanh thu). */
+    spent: number;
+    balance: number;
   };
   staff: StaffScore[];
   feed: KpiEvent[];
@@ -280,6 +312,30 @@ function newCustomerRevenue(classes: Map<number, ClassInfo>, from: string, to: s
   return [...customers.values()];
 }
 
+/** Doanh số khách mới theo từng tháng (YYYY-MM), từ trước tới nay — để tích luỹ quỹ team. */
+function newRevenueByMonth(classes: Map<number, ClassInfo>): Map<string, number> {
+  const payments = db
+    .prepare("SELECT class_id, amount, paid_at FROM payments WHERE class_id IS NOT NULL AND amount > 0")
+    .all() as { class_id: number; amount: number; paid_at: string }[];
+  const firstPaid = new Map<string, string>();
+  for (const p of payments) {
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const k = customerKey(c);
+    const prev = firstPaid.get(k);
+    if (!prev || p.paid_at < prev) firstPaid.set(k, p.paid_at);
+  }
+  const byMonth = new Map<string, number>();
+  for (const p of payments) {
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const month = p.paid_at.slice(0, 7);
+    if (firstPaid.get(customerKey(c))!.slice(0, 7) !== month) continue;
+    byMonth.set(month, (byMonth.get(month) ?? 0) + p.amount);
+  }
+  return byMonth;
+}
+
 function dayBefore(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return toISODate(new Date(y, m - 1, d - 1));
@@ -349,6 +405,18 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
   }
 
   const wins = newCustomerRevenue(classes, from, to);
+  // Tỉ lệ chốt chỉ đếm khách có học thử: khách đóng tiền thẳng không qua học
+  // thử mà cũng đếm thì tỉ lệ vượt 100%.
+  const triedKeys = new Set(
+    (
+      db
+        .prepare("SELECT DISTINCT class_id FROM attendance WHERE is_trial = 1 AND status = 'completed'")
+        .all() as { class_id: number }[]
+    )
+      .map((r) => classes.get(r.class_id))
+      .filter((c): c is ClassInfo => !!c)
+      .map((c) => customerKey(c))
+  );
   for (const w of wins) {
     events.push({
       staffId: w.staffId,
@@ -420,9 +488,24 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
 
   const teamRevenue = wins.reduce((s, w) => s + w.amount, 0);
   const attributed = wins.filter((w) => w.staffId != null).reduce((s, w) => s + w.amount, 0);
-  const reached = [...config.tiers].reverse().find((t) => teamRevenue >= t.at) ?? null;
+  const reached = config.tiers.filter((t) => teamRevenue >= t.at);
+  const teamPct = reached.reduce((s, t) => s + t.pct, 0);
   const nextTier = config.tiers.find((t) => teamRevenue < t.at) ?? null;
-  const pool = reached ? Math.round((teamRevenue * reached.pct) / 100) : 0;
+  const pool = Math.round((teamRevenue * teamPct) / 100);
+
+  // Quỹ team: góp đều mỗi tháng từ tháng bắt đầu tới nay, trừ đi khoản đã chi.
+  const thisMonthKey = today.slice(0, 7);
+  let accumulated = 0;
+  if (config.fundPct > 0) {
+    for (const [m, rev] of newRevenueByMonth(classes)) {
+      if (m >= config.fundStart && m <= thisMonthKey) accumulated += Math.round((rev * config.fundPct) / 100);
+    }
+  }
+  const spent = (
+    db
+      .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM expenses WHERE category = ? AND expense_date >= ?")
+      .get(FUND_EXPENSE_CATEGORY, `${config.fundStart}-01`) as { s: number }
+  ).s;
 
   const staff: StaffScore[] = [...people.entries()].map(([id, name]) => {
     const mine = events.filter((e) => e.staffId === id);
@@ -489,11 +572,21 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       unassigned: teamRevenue - attributed,
       expectedByToday: isCurrentMonth ? Math.round((config.target * dayOfMonth) / daysInMonth) : null,
       newCustomers: wins.length,
+      trialWins: wins.filter((w) => triedKeys.has(w.key)).length,
       booked: events.filter((e) => e.kind === "book").length,
       trials: events.filter((e) => e.kind === "trial").length,
-      tier: reached,
+      reached,
+      pct: teamPct,
       nextTier,
       pool,
+    },
+    fund: {
+      pct: config.fundPct,
+      start: config.fundStart,
+      thisMonth: month >= config.fundStart ? Math.round((teamRevenue * config.fundPct) / 100) : 0,
+      accumulated,
+      spent,
+      balance: accumulated - spent,
     },
     staff,
     feed: events

@@ -37,7 +37,7 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
 
       <div className="space-y-2">
         <span className={label}>
-          Mốc thưởng cho cả team (để trống mốc không dùng)
+          Mốc thưởng cho cả team — vượt mốc nào cộng thêm % mốc đó (để trống mốc không dùng)
         </span>
         {rows.map((t, i) => (
           <div
@@ -45,7 +45,7 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
             className="flex flex-wrap items-center gap-2 text-sm text-ink-700"
           >
             <span className="w-14 text-ink-500">Mốc {i + 1}</span>
-            <span>Đạt</span>
+            <span>Vượt</span>
             <span className="w-28">
               <input
                 name={`tier${i + 1}_at`}
@@ -55,7 +55,7 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
                 className={`${field} tabular`}
               />
             </span>
-            <span>triệu → thưởng</span>
+            <span>triệu → thưởng thêm</span>
             <span className="w-20">
               <input
                 name={`tier${i + 1}_pct`}
@@ -68,6 +68,37 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
             <span>% doanh số</span>
           </div>
         ))}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className={label} htmlFor="kpi-fund-pct">
+            Quỹ team ăn uống, đi chơi (% doanh số khách mới)
+          </label>
+          <div className="w-28">
+            <input
+              id="kpi-fund-pct"
+              name="fund_pct"
+              inputMode="decimal"
+              defaultValue={String(config.fundPct)}
+              className={`${field} tabular`}
+            />
+          </div>
+        </div>
+        <div>
+          <label className={label} htmlFor="kpi-fund-start">
+            Tích luỹ từ tháng
+          </label>
+          <div className="w-44">
+            <input
+              id="kpi-fund-start"
+              name="fund_start"
+              type="month"
+              defaultValue={config.fundStart}
+              className={field}
+            />
+          </div>
+        </div>
       </div>
 
       {state.error && <p className="text-sm text-coral-600">{state.error}</p>}

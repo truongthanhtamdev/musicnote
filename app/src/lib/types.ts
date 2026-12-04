@@ -293,7 +293,14 @@ export const TRIAL_REQUEST_STATUS_LABELS: Record<TrialRequestStatus, string> = {
   cancelled: "Không học",
 };
 
-export const EXPENSE_CATEGORY_SUGGESTIONS = ["Quảng cáo (Ads)", "Vận hành", "Mặt bằng", "Khác"];
+export const EXPENSE_CATEGORY_SUGGESTIONS = [
+  "Quảng cáo (Ads)",
+  "Vận hành",
+  "Mặt bằng",
+  // Trùng đúng chữ với FUND_EXPENSE_CATEGORY (lib/thi-dua) — chi ở mục này là trừ vào quỹ team.
+  "Quỹ team (ăn uống, đi chơi)",
+  "Khác",
+];
 
 export interface PricingTier {
   sessions: number;

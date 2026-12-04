@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/guard";
 import { ADMIN_AREA_ROLES, MANAGE_ROLES } from "@/lib/types";
 import { formatVND, monthRangeOf, todayISO } from "@/lib/format";
 import {
+  FUND_EXPENSE_CATEGORY,
   XP_RULES,
   getThiDuaBoard,
   questsFor,
@@ -14,7 +15,7 @@ import KpiForm from "./kpi-form";
 
 /** "72,4tr" — đủ gọn để nhét vào ô bảng trên điện thoại. */
 function million(n: number): string {
-  if (n === 0) return "0đ";
+  if (n < 1_000_000) return formatVND(n);
   const m = n / 1_000_000;
   return `${m.toLocaleString("vi-VN", { maximumFractionDigits: m >= 100 ? 0 : 1 })}tr`;
 }
@@ -128,15 +129,16 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
             <h2 className="font-semibold text-ink-900">
               🎯 Doanh số khách mới cả team · mục tiêu {formatVND(config.target)}
             </h2>
-            {team.tier ? (
+            {team.pct > 0 && (
               <span className="rounded-full bg-mint-50 text-mint-700 text-xs font-bold px-2.5 py-1">
-                ✅ Đã đạt mốc thưởng {team.tier.pct}%
+                ✅ Đang được thưởng {team.pct}%
               </span>
-            ) : team.nextTier ? (
+            )}
+            {team.nextTier && (
               <span className="rounded-full bg-amber-50 text-amber-700 text-xs font-bold px-2.5 py-1">
-                🎁 Đạt {million(team.nextTier.at)} → thưởng {team.nextTier.pct}%
+                🎁 Vượt {million(team.nextTier.at)} → thưởng thêm {team.nextTier.pct}%
               </span>
-            ) : null}
+            )}
           </div>
 
           <div className="flex flex-wrap items-baseline gap-x-2 mt-2">
@@ -178,24 +180,25 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
                 className="absolute -translate-x-full whitespace-nowrap font-semibold"
                 style={{ left: `${Math.min(100, pct(t.at, config.target))}%` }}
               >
-                {million(t.at)} · {t.pct}%
+                {million(t.at)} · +{t.pct}%
               </span>
             ))}
           </div>
 
           <div className="mt-3 rounded-xl bg-ivory-100 px-4 py-3 text-sm">
-            {team.tier ? (
-              <>
-                💰 Quỹ thưởng team tạm tính: <b className="tabular">{formatVND(team.pool)}</b> ({team.tier.pct}% doanh
-                số khách mới), chia theo phần doanh số mỗi người mang về.
-              </>
-            ) : team.nextTier ? (
-              <>
-                Còn <b className="tabular">{formatVND(team.nextTier.at - team.revenue)}</b> nữa là cả team được thưởng{" "}
-                <b>{team.nextTier.pct}%</b> doanh số khách mới (≈ {formatVND(Math.round((team.nextTier.at * team.nextTier.pct) / 100))}).
-              </>
+            {team.pct > 0 && (
+              <span className="block">
+                💰 Thưởng team tạm tính: <b className="tabular">{formatVND(team.pool)}</b> ({team.pct}% doanh số khách
+                mới), chia theo phần doanh số mỗi người mang về.
+              </span>
+            )}
+            {team.nextTier ? (
+              <span className="block">
+                Còn <b className="tabular">{formatVND(team.nextTier.at - team.revenue)}</b> nữa là cả team được thưởng
+                thêm <b>{team.nextTier.pct}%</b> (lên {team.pct + team.nextTier.pct}% doanh số khách mới).
+              </span>
             ) : (
-              <>Chưa đặt mốc thưởng nào.</>
+              team.pct === 0 && <span className="block">Chưa đặt mốc thưởng nào.</span>
             )}
             {team.unassigned > 0 && (
               <span className="block text-xs text-ink-500 mt-1">
@@ -210,7 +213,7 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
               { label: "Lịch học thử đã đặt", value: team.booked },
               { label: "Học thử diễn ra", value: team.trials },
               { label: "Khách mới đóng tiền", value: team.newCustomers },
-              { label: "Tỉ lệ chốt", value: `${pct(team.newCustomers, team.trials)}%` },
+              { label: "Tỉ lệ chốt sau học thử", value: `${Math.min(100, pct(team.trialWins, team.trials))}%` },
             ].map((k) => (
               <div key={k.label} className="rounded-xl bg-ivory-100 px-3 py-2.5">
                 <div className="text-xs text-ink-500">{k.label}</div>
@@ -257,7 +260,7 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
               </div>
               <div className="rounded-xl bg-white/10 px-3 py-2">
                 <div className="text-xs text-navy-200">Thưởng team tạm tính</div>
-                {team.tier ? (
+                {team.pct > 0 ? (
                   <b className="text-base tabular">{million(me.bonus)}</b>
                 ) : (
                   <b className="text-sm">Chưa tới mốc</b>
@@ -287,8 +290,8 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
               </li>
               <li>• Doanh số ghi cho người đặt hẹn của lớp (ô “Người đặt hẹn” ở trang lớp).</li>
               <li>
-                • Thưởng team = % doanh số khách mới của cả team theo mốc đạt được, chia cho từng người theo phần doanh
-                số họ mang về.
+                • Thưởng team = % doanh số khách mới của cả team, vượt mốc nào cộng thêm % mốc đó; chia cho từng người
+                theo phần doanh số họ mang về.
               </li>
               {leader && leader.xp > 0 && (
                 <li>
@@ -299,6 +302,40 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
           </Card>
         )}
       </div>
+
+      {board.fund.pct > 0 && (
+        <Card>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold text-ink-900">🍻 Quỹ team ăn uống, đi chơi</h2>
+            <span className="text-xs text-ink-500">
+              {board.fund.pct}% doanh số khách mới mỗi tháng, tích luỹ từ tháng {Number(board.fund.start.slice(5, 7))}/
+              {board.fund.start.slice(0, 4)}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3">
+            <div className="rounded-xl bg-amber-50 px-3 py-2.5">
+              <div className="text-xs text-amber-700">Còn trong quỹ</div>
+              <div className="text-xl font-extrabold tabular text-ink-900">{formatVND(board.fund.balance)}</div>
+            </div>
+            <div className="rounded-xl bg-ivory-100 px-3 py-2.5">
+              <div className="text-xs text-ink-500">Góp {monthLabel}</div>
+              <div className="text-lg font-bold tabular">+{formatVND(board.fund.thisMonth)}</div>
+            </div>
+            <div className="rounded-xl bg-ivory-100 px-3 py-2.5">
+              <div className="text-xs text-ink-500">Tổng đã góp</div>
+              <div className="text-lg font-bold tabular">{formatVND(board.fund.accumulated)}</div>
+            </div>
+            <div className="rounded-xl bg-ivory-100 px-3 py-2.5">
+              <div className="text-xs text-ink-500">Đã chi</div>
+              <div className="text-lg font-bold tabular">{formatVND(board.fund.spent)}</div>
+            </div>
+          </div>
+          <p className="text-xs text-ink-400 mt-2">
+            Tháng đang chạy còn tăng theo doanh số. Tiêu quỹ thì chủ trung tâm ghi ở Doanh thu → Chi phí, hạng mục “
+            {FUND_EXPENSE_CATEGORY}”, số dư tự trừ.
+          </p>
+        </Card>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
         {/* ------------------------------ Xếp hạng ------------------------------ */}
@@ -479,7 +516,8 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
           <h2 className="font-semibold text-ink-900 mb-1">⚙️ Mục tiêu &amp; mốc thưởng của team</h2>
           <p className="text-sm text-ink-500 mb-4">
             Chỉ tính doanh số <b>khách mới</b> của Piano Guitar Đệm Hát (không tính khách cũ gia hạn và học viên riêng của
-            giáo viên). Đạt mốc nào thì cả team được thưởng % doanh số theo mốc cao nhất đã đạt.
+            giáo viên). Vượt mốc nào thì cả team được thưởng thêm % của mốc đó (các mốc cộng dồn). Quỹ team trích riêng, tích
+            luỹ qua các tháng.
           </p>
           <KpiForm config={config} />
         </Card>

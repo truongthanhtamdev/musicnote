@@ -161,14 +161,19 @@ export async function saveKpiConfigAction(
   }
   tiers.sort((a, b) => a.at - b.at);
 
-  const cfg = { target: Math.round(target * 1_000_000), tiers };
+  const fundPct = Number(String(formData.get("fund_pct") ?? "0").replace(",", ".") || 0);
+  if (!Number.isFinite(fundPct) || fundPct < 0 || fundPct > 100) return { error: "% quỹ team phải từ 0 đến 100" };
+  const fundStart = String(formData.get("fund_start") ?? "");
+  if (!/^\d{4}-\d{2}$/.test(fundStart)) return { error: "Chọn tháng bắt đầu tích luỹ quỹ" };
+
+  const cfg = { target: Math.round(target * 1_000_000), tiers, fundPct, fundStart };
   setKpiConfig(cfg);
   logAudit(
     session,
     "luong",
     `Đổi KPI team: mục tiêu ${formatVND(cfg.target)}; ${
-      tiers.map((t) => `đạt ${formatVND(t.at)} thưởng ${t.pct}%`).join(", ") || "không có mốc thưởng"
-    }`
+      tiers.map((t) => `vượt ${formatVND(t.at)} thưởng thêm ${t.pct}%`).join(", ") || "không có mốc thưởng"
+    }; quỹ team ${fundPct}% từ tháng ${fundStart}`
   );
   revalidatePath("/admin/thi-dua");
   return { success: true };
