@@ -6,6 +6,7 @@ import { getSuggestedPackagePrice } from "@/lib/types";
 import { todayISO } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import { IconCheckCircle, IconKey } from "@/components/icons";
+import { BillPicker } from "@/components/bill-picker";
 
 const initialState: PaymentState = {};
 
@@ -154,6 +155,8 @@ export default function NewPaymentForm({ classes }: { classes: PayableClass[] })
         {selected?.hasAccount && (
           <p className="text-xs text-ink-400">Khách của lớp này đã có tài khoản đăng nhập.</p>
         )}
+
+        <BillPicker />
 
         {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
         {state.success && !state.account && !state.linkedTo && (

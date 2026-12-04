@@ -2517,7 +2517,7 @@ export interface CoordinatorClass {
   /** Tổng tiền khách này đã đóng (mọi buổi trong tuần, mọi gói). */
   paidAmount: number;
   /** Các lần đóng tiền, mới nhất trước — để nhân viên tự đối chiếu với khách. */
-  payments: { amount: number; paidAt: string; note: string | null }[];
+  payments: { id: number; amount: number; paidAt: string; note: string | null; hasBill: boolean }[];
   /** Số buổi của gói đang học, để form thu tiền gợi ý giá. */
   packageTotal: number | null;
   /** Đã có tài khoản đăng nhập của khách chưa. */
@@ -2574,12 +2574,21 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
     .all(staffId) as { kind: string; class_id: number | null; package_id: number | null }[];
 
   // Tiền khách đã đóng, gói đang học và tài khoản — để nhân viên tự thu tiền khách của mình.
-  const paymentsByClass = new Map<number, { amount: number; paidAt: string; note: string | null }[]>();
+  const paymentsByClass = new Map<number, CoordinatorClass["payments"]>();
   for (const p of db
-    .prepare(`SELECT class_id, amount, paid_at, note FROM payments WHERE class_id IN (${ph})`)
-    .all(...ids) as { class_id: number; amount: number; paid_at: string; note: string | null }[]) {
+    .prepare(`SELECT id, class_id, amount, paid_at, note, bill_photo FROM payments WHERE class_id IN (${ph})`)
+    .all(...ids) as {
+    id: number;
+    class_id: number;
+    amount: number;
+    paid_at: string;
+    note: string | null;
+    bill_photo: string | null;
+  }[]) {
     if (!paymentsByClass.has(p.class_id)) paymentsByClass.set(p.class_id, []);
-    paymentsByClass.get(p.class_id)!.push({ amount: p.amount, paidAt: p.paid_at, note: p.note });
+    paymentsByClass
+      .get(p.class_id)!
+      .push({ id: p.id, amount: p.amount, paidAt: p.paid_at, note: p.note, hasBill: !!p.bill_photo });
   }
   const pkgIds = [...new Set(classes.map((c) => c.package_id).filter((x): x is number => x != null))];
   const packageTotals = new Map(

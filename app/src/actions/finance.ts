@@ -8,6 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { awardConversionBonus } from "@/lib/bonus";
 import { accountTargetForClass, createStudentAccount } from "@/lib/student-accounts";
 import { formatVND } from "@/lib/format";
+import { canAccessPayment, saveBillPhoto } from "@/lib/bills";
 import type { FormState } from "./teachers";
 
 export interface PaymentState extends FormState {
@@ -57,6 +58,9 @@ export async function recordPaymentAction(
     )
     .run(classId, amount, paidAt, note || null, session.userId);
 
+  const bill = String(formData.get("bill") || "");
+  const billError = bill ? saveBillPhoto(Number(inserted.lastInsertRowid), bill) : null;
+
   // Ghi thưởng chốt lớp cho giáo vụ phụ trách. Neo theo gói nên khách đóng
   // làm nhiều đợt, hay học nhiều buổi trong tuần, cũng chỉ thưởng một lần.
   awardConversionBonus(Number(inserted.lastInsertRowid));
@@ -77,6 +81,7 @@ export async function recordPaymentAction(
   revalidatePath("/admin/thi-dua");
 
   const result: PaymentState = { success: true };
+  if (billError) result.error = `Đã ghi nhận tiền, nhưng chưa lưu được ảnh bill (${billError}) — bấm "Bổ sung bill" để thử lại.`;
   if (classId && formData.get("create_account")) {
     const target = accountTargetForClass(classId);
     if (target?.existing) {
@@ -273,4 +278,29 @@ export async function deletePayrollAdjustmentAction(id: number) {
   }
   revalidatePath("/admin/payroll");
   revalidatePath("/admin/finance");
+}
+
+/**
+ * Bổ sung / thay ảnh bill cho khoản thu đã ghi. Thực tập sinh làm được với
+ * khoản thu của khách mình phụ trách; Quản lý trở lên làm được với mọi khoản.
+ */
+export async function attachBillAction(paymentId: number, dataUrl: string): Promise<{ error?: string }> {
+  const session = await assertSession();
+  if (!canAccessPayment(session, paymentId)) return { error: "Bạn không bổ sung bill cho khoản thu này được" };
+  const row = db
+    .prepare(
+      `SELECT p.amount, p.paid_at, c.student_name FROM payments p LEFT JOIN classes c ON c.id = p.class_id WHERE p.id = ?`
+    )
+    .get(paymentId) as { amount: number; paid_at: string; student_name: string | null } | undefined;
+  if (!row) return { error: "Không tìm thấy khoản thu" };
+  const error = saveBillPhoto(paymentId, dataUrl);
+  if (error) return { error };
+  logAudit(
+    session,
+    "hoc_phi",
+    `Bổ sung bill khoản thu ${formatVND(row.amount)} ngày ${row.paid_at}${row.student_name ? ` — ${row.student_name}` : ""}`
+  );
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin/lop-cua-toi");
+  return {};
 }

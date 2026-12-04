@@ -132,6 +132,7 @@ export default async function FinancePage({
                     paid_at: p.paid_at,
                     note: p.note,
                     class_id: p.class_id,
+                    hasBill: !!p.bill_photo,
                     label: p.student_name
                       ? formatPayerLabel({
                           student_name: p.student_name,

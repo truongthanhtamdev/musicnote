@@ -6,6 +6,7 @@ import { getSuggestedPackagePrice } from "@/lib/types";
 import { formatVND, todayISO } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import { NewAccountBox } from "../finance/new-payment-form";
+import { BillLink, BillPicker } from "@/components/bill-picker";
 
 const initialState: PaymentState = {};
 
@@ -35,7 +36,7 @@ export default function CollectPayment({
   subject: string;
   packageTotal: number | null;
   paidAmount: number;
-  payments: { amount: number; paidAt: string; note: string | null }[];
+  payments: { id: number; amount: number; paidAt: string; note: string | null; hasBill: boolean }[];
   hasAccount: boolean;
   loginPhone: string | null;
   existingAccountName: string | null;
@@ -91,16 +92,25 @@ export default function CollectPayment({
       {state.success && !open && !state.account && !state.linkedTo && (
         <p className="text-xs text-mint-700">✓ Đã ghi nhận khoản thu.</p>
       )}
+      {state.success && state.error && !open && <p className="text-xs text-coral-600">{state.error}</p>}
+      {!open && payments.some((p) => !p.hasBill) && (
+        <p className="text-[11px] text-amber-700">
+          Còn {payments.filter((p) => !p.hasBill).length} khoản chưa có ảnh bill — bấm Thu tiền để xem và bổ sung.
+        </p>
+      )}
 
       {open && (
         <>
           {payments.length > 0 && (
             <ul className="text-xs text-ink-600 divide-y divide-ivory-200 border-y border-ivory-200">
-              {payments.slice(0, 5).map((p, i) => (
-                <li key={i} className="flex gap-2 py-1">
+              {payments.slice(0, 5).map((p) => (
+                <li key={p.id} className="flex items-center gap-2 py-1">
                   <span className="tabular text-ink-400 w-20 shrink-0">{dmy(p.paidAt)}</span>
                   <b className="tabular">{formatVND(p.amount)}</b>
-                  {p.note && <span className="truncate text-ink-500">· {p.note}</span>}
+                  {p.note && <span className="truncate text-ink-500 min-w-0">· {p.note}</span>}
+                  <span className="ml-auto">
+                    <BillLink paymentId={p.id} hasBill={p.hasBill} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -131,6 +141,7 @@ export default function CollectPayment({
               placeholder="Ghi chú (VD: gói 20 buổi, chuyển khoản Vietcombank)"
               className="w-full rounded-lg border border-navy-200 bg-white px-3 py-2 text-sm"
             />
+            <BillPicker />
             {suggested && (
               <p className="text-[11px] text-ink-400">
                 Giá gói {packageTotal} buổi {subject}: {formatVND(suggested)} — sửa lại nếu khách đóng khác.

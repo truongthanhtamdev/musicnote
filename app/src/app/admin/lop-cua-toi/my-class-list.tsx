@@ -10,6 +10,7 @@ import type { CoordinatorClass, CoordinatorGroup } from "@/lib/queries";
 import { IconSearch, IconUsers, SubjectIcon } from "@/components/icons";
 import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
+import { BillLink } from "@/components/bill-picker";
 
 /**
  * Khách đang học mà đã đóng tiền là xong việc của người đặt hẹn — gom riêng
@@ -196,6 +197,20 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                     "Đã đóng tiền"
                   )}{" "}
                   — khách đang học, không cần làm gì thêm.
+                  {r.payments.length > 0 && (
+                    <span className="mt-1.5 flex flex-col gap-1 text-ink-600">
+                      {r.payments.slice(0, 3).map((p) => (
+                        <span key={p.id} className="flex items-center gap-2">
+                          <span className="tabular">
+                            {p.paidAt.slice(8, 10)}/{p.paidAt.slice(5, 7)} · {p.amount.toLocaleString("vi-VN")}đ
+                          </span>
+                          <span className="ml-auto">
+                            <BillLink paymentId={p.id} hasBill={p.hasBill} />
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </p>
               ) : (
               <CollectPayment

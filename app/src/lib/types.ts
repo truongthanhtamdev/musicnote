@@ -242,6 +242,8 @@ export interface PaymentRow {
   paid_at: string;
   note: string | null;
   created_at: string;
+  /** Tên tệp ảnh bill (DATA_DIR/bills), null là chưa có. */
+  bill_photo?: string | null;
 }
 
 export interface ExpenseRow {

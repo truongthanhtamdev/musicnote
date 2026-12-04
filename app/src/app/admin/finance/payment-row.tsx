@@ -7,6 +7,7 @@ import type { FormState } from "@/actions/teachers";
 import { formatVND } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import DeletePaymentButton from "./delete-payment-button";
+import { BillLink } from "@/components/bill-picker";
 
 const initialState: FormState = {};
 
@@ -18,6 +19,7 @@ export interface PaymentRowData {
   class_id: number | null;
   /** Tên hiển thị của lớp gắn với khoản thu, đã gộp sẵn khách hàng + học viên. */
   label: string;
+  hasBill: boolean;
 }
 
 export default function PaymentRow({
@@ -110,6 +112,7 @@ export default function PaymentRow({
         </p>
       </div>
       <div className="flex items-center gap-3 shrink-0">
+        <BillLink paymentId={payment.id} hasBill={payment.hasBill} />
         <button
           type="button"
           onClick={() => setEditing(true)}
