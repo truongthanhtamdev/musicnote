@@ -85,14 +85,14 @@ export default function AttendanceForm({
             <input
               type="checkbox"
               name="counts_as_used"
-              defaultChecked={existing ? !!existing.counts_as_used : true}
+              defaultChecked={existing?.status === "student_absent" ? !!existing.counts_as_used : true}
               className="w-4.5 h-4.5 mt-0.5 rounded border-amber-300 accent-[var(--color-amber-500)]"
             />
             <span className="text-sm text-ink-700">
-              Khách không báo trước — vẫn tính tiết buổi này
+              Off không phép — vẫn tính 1 buổi
               <span className="block text-xs text-ink-500 mt-0.5">
-                Trừ 1 tiết của khách và <b>bạn vẫn được tính công</b> buổi này. Bỏ tick nếu khách đã
-                báo nghỉ trước giờ học.
+                Mặc định trừ 1 tiết của khách và <b>bạn vẫn được tính công</b> buổi này. Chỉ bỏ tick khi
+                khách có phép (đã báo nghỉ trước giờ học).
               </span>
             </span>
           </label>

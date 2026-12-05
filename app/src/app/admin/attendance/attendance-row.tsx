@@ -88,10 +88,10 @@ export default function AttendanceRow({
                 <input
                   type="checkbox"
                   name="counts_as_used"
-                  defaultChecked={!!row.counts_as_used}
+                  defaultChecked={row.status === "student_absent" ? !!row.counts_as_used : true}
                   className="w-4 h-4 rounded border-amber-300 accent-[var(--color-amber-500)]"
                 />
-                Không báo trước — tính tiết + công GV
+                Off không phép — tính 1 buổi + công GV
               </label>
             )}
             <input

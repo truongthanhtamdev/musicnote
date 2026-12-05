@@ -36,7 +36,7 @@ export function AttendanceStatusCell({
         {ATTENDANCE_STATUS_LABELS[row.status]}
       </StatusChip>
 
-      {row.counts_as_used ? <StatusChip tone="amber">Không báo — tính tiết</StatusChip> : null}
+      {row.counts_as_used ? <StatusChip tone="amber">Off không phép · tính 1 buổi</StatusChip> : null}
 
       {row.is_trial ? (
         <StatusChip tone="wood">Buổi học thử</StatusChip>
