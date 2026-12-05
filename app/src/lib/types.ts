@@ -839,8 +839,11 @@ export function formatClassSchedule(
  * đăng ký cho hai bé. Lớp chưa khai khách hàng thì chỉ còn tên học viên.
  */
 /**
- * Tên nhóm Facebook / Messenger của lớp: "Môn - Phụ huynh - GV Giáo viên".
- * Chưa khai phụ huynh thì dùng tên học viên; chưa xếp giáo viên thì ghi rõ.
+ * Tên nhóm Facebook / Messenger của lớp, theo cú pháp trung tâm:
+ * "MR/MS Tên phụ huynh - Môn - Tên giáo viên". Hàm này trả phần sau MR/MS;
+ * MR hay MS do người đặt hẹn chọn lúc sao chép (GroupNameCopy), vì hệ thống
+ * không lưu giới tính phụ huynh. Chưa khai phụ huynh thì dùng tên học viên;
+ * chưa xếp giáo viên thì ghi rõ.
  */
 export function facebookGroupName(c: {
   subject: string;
@@ -849,8 +852,8 @@ export function facebookGroupName(c: {
   teacher_name?: string | null;
 }): string {
   const customer = c.guardian_name?.trim() || c.student_name.trim();
-  const teacher = c.teacher_name?.trim() ? `GV ${c.teacher_name.trim()}` : "GV (chưa xếp)";
-  return `${c.subject} - ${customer} - ${teacher}`;
+  const teacher = c.teacher_name?.trim() || "(chưa xếp GV)";
+  return `${customer} - ${c.subject} - ${teacher}`;
 }
 
 export function formatPayerLabel(cls: Pick<ClassRow, "student_name" | "guardian_name">): string {
