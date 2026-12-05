@@ -11,6 +11,7 @@ import { IconSearch, IconUsers, SubjectIcon } from "@/components/icons";
 import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
 import StageButtons from "./stage-buttons";
+import { ContactLinks } from "@/components/contact-links";
 import { BillLink } from "@/components/bill-picker";
 
 /**
@@ -356,13 +357,12 @@ export default function MyClassList({
                     Sửa lớp
                   </Link>
                 )}
-                {r.phone && (
-                  <a
-                    href={`tel:${r.phone.replace(/[^\d+]/g, "")}`}
-                    className="ml-auto text-sm font-semibold text-navy-700 hover:underline tabular"
-                  >
-                    📞 {r.phone}
-                  </a>
+                {r.phone ? (
+                  <ContactLinks phone={r.phone} className="ml-auto" />
+                ) : (
+                  <span className="ml-auto text-xs font-semibold text-amber-700">
+                    Chưa có SĐT — xin khách để gọi khi khách không vào nhóm / không vào lớp
+                  </span>
                 )}
               </div>
             </li>

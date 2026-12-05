@@ -9,6 +9,7 @@ import { Avatar, CustomerName, ProgressBar, StatusChip, btn, packageTone } from 
 import { formatTimeRange } from "@/lib/format";
 import type { PackageProgress } from "@/lib/queries";
 import AttendanceForm from "./attendance-form";
+import { ContactLinks } from "@/components/contact-links";
 
 export interface TodayClass {
   id: number;
@@ -23,6 +24,8 @@ export interface TodayClass {
   trial_pending: number;
   meeting_url: string | null;
   messenger_url?: string | null;
+  /** SĐT khách — gọi / nhắn Zalo, WhatsApp khi khách chưa vào lớp đúng giờ. */
+  student_phone?: string | null;
 }
 
 export default function TodayClassCard({
@@ -112,6 +115,11 @@ export default function TodayClassCard({
                 </span>
               )}
             </p>
+            {cls.student_phone && (
+              <div className="mt-1">
+                <ContactLinks phone={cls.student_phone} />
+              </div>
+            )}
 
             {progress && (
               <div className="mt-2 w-full max-w-[260px]">
