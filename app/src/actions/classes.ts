@@ -8,6 +8,7 @@ import {
   assertClassEditor,
   assertClassEditorOrTeacher,
   assertPackageEditor,
+  assertSession,
   canEditClass,
 } from "@/lib/guard";
 import { normalizeFacebookUrl, normalizeMeetingUrl, todayISO, formatVND, nextOccurrence, toISODate } from "@/lib/format";
@@ -1184,5 +1185,32 @@ export async function markClassPaidAction(classId: number, paid: boolean): Promi
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
   revalidatePath("/admin", "layout");
+  return {};
+}
+
+/**
+ * Thực tập sinh tự đánh dấu khách học thử xong mà KHÔNG học / hẹn học sau,
+ * ngay ở trang Lớp của tôi — không cần quyền "Được sửa lớp học". Chỉ với lớp
+ * của chính mình và chỉ hai trạng thái này (các bước khác vẫn qua Quản lý hoặc
+ * tự động khi thu tiền). Đổi luôn các buổi khác trong tuần của cùng khách.
+ */
+export async function coordinatorSetStageAction(
+  classId: number,
+  stage: "not_studying" | "study_later"
+): Promise<{ error?: string }> {
+  const session = await assertSession();
+  if (stage !== "not_studying" && stage !== "study_later") return { error: "Trạng thái không hợp lệ" };
+  const cls = getClass(classId);
+  if (!cls) return { error: "Không tìm thấy lớp" };
+  const own = session.role === "coordinator" && cls.coordinator_id === session.userId;
+  if (!own && !canEditClass(session, classId)) return { error: "Bạn chỉ đổi được khách do chính mình đặt hẹn" };
+  const info = classStage(stage);
+  const ids = [classId, ...stageSiblingIds(classId)];
+  const update = db.prepare("UPDATE classes SET stage = ?, status = ?, paused_until = NULL WHERE id = ?");
+  for (const id of ids) update.run(info.value, info.status, id);
+  logAudit(session, "lop_hoc", `Đổi trạng thái ${cls.student_name} (${cls.subject}) → ${info.label}`);
+  revalidatePath("/admin/lop-cua-toi");
+  revalidatePath("/admin/classes");
+  revalidatePath(`/admin/classes/${classId}`);
   return {};
 }

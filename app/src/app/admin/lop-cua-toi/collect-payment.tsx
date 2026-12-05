@@ -43,8 +43,19 @@ export default function CollectPayment({
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(recordPaymentAction, initialState);
-  const suggested = packageTotal ? getSuggestedPackagePrice(subject, packageTotal) : null;
+  // Chọn khóa ngay lúc thu tiền ("bấm tiết"): 20 tiết, hoặc 50 tiết tặng 5.
+  const [course, setCourse] = useState<0 | 20 | 50>(0);
+  const suggested = course
+    ? getSuggestedPackagePrice(subject, course)
+    : packageTotal
+      ? getSuggestedPackagePrice(subject, packageTotal)
+      : null;
   const [amount, setAmount] = useState(suggested && paidAmount === 0 ? String(suggested) : "");
+  function pickCourse(n: 0 | 20 | 50) {
+    setCourse(n);
+    const price = n ? getSuggestedPackagePrice(subject, n) : null;
+    if (price) setAmount(String(price));
+  }
   const [createAccount, setCreateAccount] = useState(!existingAccountName);
   const [formKey, setFormKey] = useState(0);
 
@@ -55,6 +66,7 @@ export default function CollectPayment({
     setHandled(state);
     if (state.success) {
       setAmount("");
+      setCourse(0);
       setFormKey((k) => k + 1);
       if (!state.account && !state.linkedTo) setOpen(false);
     }
@@ -142,9 +154,37 @@ export default function CollectPayment({
               className="w-full rounded-lg border border-navy-200 bg-white px-3 py-2 text-sm"
             />
             <BillPicker />
+            <input type="hidden" name="package_sessions" value={course || ""} />
+            <input type="hidden" name="package_bonus" value={course === 50 ? 5 : 0} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-ink-500">Khóa khách mua:</span>
+              {([
+                [0, "Không đổi gói"],
+                [20, "20 tiết"],
+                [50, "50 tiết + 5 tặng"],
+              ] as const).map(([n, text]) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => pickCourse(n)}
+                  className={`rounded-lg border px-2 py-1 text-xs font-semibold ${
+                    course === n ? "border-wood-500 bg-wood-50 text-wood-700" : "border-navy-200 bg-white text-ink-600"
+                  }`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            {course > 0 && (
+              <p className="text-[11px] text-ink-500">
+                {paidAmount > 0
+                  ? `Khách đã từng đóng tiền nên sẽ cộng thêm ${course} tiết${course === 50 ? " + 5 tặng" : ""} vào gói (giữ số buổi đã học).`
+                  : `Gói của khách thành ${course} tiết${course === 50 ? " + 5 tặng" : ""}, lớp chuyển sang “Đang học”.`}
+              </p>
+            )}
             {suggested && (
               <p className="text-[11px] text-ink-400">
-                Giá gói {packageTotal} buổi {subject}: {formatVND(suggested)} — sửa lại nếu khách đóng khác.
+                Giá gói {course || packageTotal} buổi {subject}: {formatVND(suggested)} — sửa lại nếu khách đóng khác.
               </p>
             )}
             {!hasAccount && loginPhone && (

@@ -9,6 +9,8 @@ import { awardConversionBonus } from "@/lib/bonus";
 import { accountTargetForClass, createStudentAccount } from "@/lib/student-accounts";
 import { formatVND } from "@/lib/format";
 import { canAccessPayment, saveBillPhoto } from "@/lib/bills";
+import { getClass, listSiblingClasses } from "@/lib/queries";
+import { todayISO } from "@/lib/format";
 import type { FormState } from "./teachers";
 
 export interface PaymentState extends FormState {
@@ -58,6 +60,14 @@ export async function recordPaymentAction(
     )
     .run(classId, amount, paidAt, note || null, session.userId);
 
+  // "Bấm tiết": chọn khóa ngay lúc thu tiền (20 / 50 tiết, 50 tiết tặng 5).
+  const pkgSessions = Number(formData.get("package_sessions") || 0);
+  const pkgBonus = Number(formData.get("package_bonus") || 0);
+  let packageNote = "";
+  if (classId && Number.isInteger(pkgSessions) && pkgSessions > 0 && pkgSessions <= 1000) {
+    packageNote = applyPackageOnPayment(classId, pkgSessions, Math.max(0, Math.floor(pkgBonus)), Number(inserted.lastInsertRowid));
+  }
+
   const bill = String(formData.get("bill") || "");
   const billError = bill ? saveBillPhoto(Number(inserted.lastInsertRowid), bill) : null;
 
@@ -72,7 +82,7 @@ export async function recordPaymentAction(
   logAudit(
     session,
     "hoc_phi",
-    `Thu học phí ${formatVND(amount)} ngày ${paidAt}${payer ? ` — ${payer}` : ""}${note ? ` (${note})` : ""}`
+    `Thu học phí ${formatVND(amount)} ngày ${paidAt}${payer ? ` — ${payer}` : ""}${note ? ` (${note})` : ""}${packageNote}`
   );
   revalidatePath("/admin/finance");
   revalidatePath("/admin/classes");
@@ -331,4 +341,54 @@ export async function setPaymentVerifiedAction(id: number, verified: boolean): P
   );
   revalidatePath("/admin/lich-su-thu");
   return {};
+}
+
+/**
+ * Cập nhật gói học lúc ghi khoản thu. Khoản thu ĐẦU TIÊN của gói thì đặt gói
+ * đúng số tiết khách mua (lớp tạo lúc học thử có thể đã gắn sẵn một gói tạm);
+ * gói đã từng thu tiền thì coi là gia hạn: cộng thêm tiết, giữ số đã học.
+ * Lớp đang ở bước học thử thì chuyển sang "Đang học" (cả các buổi khác trong
+ * tuần của cùng khách, cùng môn). Trả về đoạn chữ để ghi vào nhật ký.
+ */
+function applyPackageOnPayment(classId: number, sessions: number, bonus: number, paymentId: number): string {
+  const cls = getClass(classId);
+  if (!cls) return "";
+  const siblings = listSiblingClasses(cls).filter((s) => s.subject === cls.subject && s.status !== "ended");
+  let packageId = cls.package_id ?? siblings.find((s) => s.package_id)?.package_id ?? null;
+  let action: string;
+  if (!packageId) {
+    packageId = Number(
+      db
+        .prepare("INSERT INTO packages (total_sessions, bonus_sessions, course_count, started_at) VALUES (?, ?, 1, ?)")
+        .run(sessions, bonus, todayISO()).lastInsertRowid
+    );
+    action = `đăng ký gói ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""}`;
+  } else {
+    const paidBefore = db
+      .prepare(
+        `SELECT 1 FROM payments p JOIN classes c ON c.id = p.class_id
+          WHERE c.package_id = ? AND p.id != ? LIMIT 1`
+      )
+      .get(packageId, paymentId);
+    if (paidBefore) {
+      db.prepare(
+        `UPDATE packages SET total_sessions = total_sessions + ?, bonus_sessions = bonus_sessions + ?,
+                             course_count = course_count + 1 WHERE id = ?`
+      ).run(sessions, bonus, packageId);
+      action = `gia hạn thêm ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""}`;
+    } else {
+      db.prepare("UPDATE packages SET total_sessions = ?, bonus_sessions = ? WHERE id = ?").run(sessions, bonus, packageId);
+      action = `đăng ký gói ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""}`;
+    }
+  }
+  const link = db.prepare("UPDATE classes SET package_id = ? WHERE id = ? AND package_id IS NULL");
+  link.run(packageId, classId);
+  for (const s of siblings) link.run(packageId, s.id);
+
+  const toStudying = db.prepare(
+    "UPDATE classes SET stage = 'studying', status = 'active' WHERE id = ? AND stage IN ('trial', 'trial_awaiting_fee')"
+  );
+  for (const id of [classId, ...siblings.map((s) => s.id)]) toStudying.run(id);
+  revalidatePath(`/admin/classes/${classId}`);
+  return `; ${action}`;
 }

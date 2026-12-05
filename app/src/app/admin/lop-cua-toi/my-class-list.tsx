@@ -10,6 +10,7 @@ import type { CoordinatorClass, CoordinatorGroup } from "@/lib/queries";
 import { IconSearch, IconUsers, SubjectIcon } from "@/components/icons";
 import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
+import StageButtons from "./stage-buttons";
 import { BillLink } from "@/components/bill-picker";
 
 /**
@@ -18,7 +19,8 @@ import { BillLink } from "@/components/bill-picker";
  */
 type Tab = CoordinatorGroup | "done";
 
-const tabOf = (r: CoordinatorClass): Tab => (r.group === "studying" && r.paid ? "done" : r.group);
+const tabOf = (r: CoordinatorClass): Tab =>
+  r.group === "studying" && r.paid ? "done" : r.group;
 
 type Row = CoordinatorClass & {
   stageLabel: string;
@@ -31,35 +33,80 @@ type Row = CoordinatorClass & {
 };
 
 const TABS: { value: Tab; label: string; hint: string }[] = [
-  { value: "trial_upcoming", label: "Chờ học thử", hint: "Đã xếp lịch học thử, chưa tới buổi — nhắc khách vào học đúng giờ." },
-  { value: "trial_done", label: "Học thử xong", hint: "Đã học thử, chưa chốt — gọi / nhắn chăm khách đăng ký khóa và thu tiền." },
+  {
+    value: "trial_upcoming",
+    label: "Chờ học thử",
+    hint: "Đã xếp lịch học thử, chưa tới buổi — nhắc khách vào học đúng giờ.",
+  },
+  {
+    value: "trial_done",
+    label: "Học thử xong",
+    hint: "Đã học thử, chưa chốt — gọi / nhắn chăm khách đăng ký khóa và thu tiền.",
+  },
   {
     value: "studying",
     label: "💰 Đang học · chưa đóng tiền",
     hint: "Khách đã vào học nhưng chưa đóng tiền — nhắn khách đóng học phí rồi bấm Thu tiền để ghi lại.",
   },
-  { value: "done", label: "✓ Đã xong", hint: "Đang học và đã đóng tiền — không cần làm gì thêm." },
-  { value: "paused", label: "Tạm nghỉ", hint: "Khách tạm OFF — có ngày học lại thì hiện bên dưới." },
-  { value: "ended", label: "Không học", hint: "Khách không học tiếp / đã nghỉ." },
+  {
+    value: "done",
+    label: "✓ Đã xong",
+    hint: "Đang học và đã đóng tiền — không cần làm gì thêm.",
+  },
+  {
+    value: "paused",
+    label: "Tạm nghỉ",
+    hint: "Khách tạm OFF — có ngày học lại thì hiện bên dưới.",
+  },
+  {
+    value: "ended",
+    label: "Không học",
+    hint: "Khách không học tiếp / đã nghỉ.",
+  },
 ];
 
-export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; canEdit?: boolean }) {
+export default function MyClassList({
+  rows,
+  canEdit = false,
+}: {
+  rows: Row[];
+  canEdit?: boolean;
+}) {
   const counts = useMemo(() => {
-    const m: Record<Tab, number> = { trial_upcoming: 0, trial_done: 0, studying: 0, done: 0, paused: 0, ended: 0 };
+    const m: Record<Tab, number> = {
+      trial_upcoming: 0,
+      trial_done: 0,
+      studying: 0,
+      done: 0,
+      paused: 0,
+      ended: 0,
+    };
     for (const r of rows) m[tabOf(r)]++;
     return m;
   }, [rows]);
   // Mở sẵn mục cần làm nhất đang có khách.
   const [tab, setTab] = useState<Tab>(
-    () => (["trial_done", "studying", "trial_upcoming", "done", "paused", "ended"] as Tab[]).find((g) => counts[g] > 0) ?? "trial_done"
+    () =>
+      (
+        [
+          "trial_done",
+          "studying",
+          "trial_upcoming",
+          "done",
+          "paused",
+          "ended",
+        ] as Tab[]
+      ).find((g) => counts[g] > 0) ?? "trial_done",
   );
   const [q, setQ] = useState("");
   const needle = foldVietnamese(q.trim().toLowerCase());
   const shown = rows
     .filter((r) =>
       needle
-        ? foldVietnamese(`${r.name} ${r.guardian ?? ""} ${r.phone ?? ""}`.toLowerCase()).includes(needle)
-        : tabOf(r) === tab
+        ? foldVietnamese(
+            `${r.name} ${r.guardian ?? ""} ${r.phone ?? ""}`.toLowerCase(),
+          ).includes(needle)
+        : tabOf(r) === tab,
     )
     // Có lịch sắp tới thì buổi gần nhất lên trước; còn lại khách mới đặt lên trước.
     .sort((a, b) =>
@@ -69,7 +116,7 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
           ? -1
           : b.nextDate
             ? 1
-            : b.createdAt.localeCompare(a.createdAt)
+            : b.createdAt.localeCompare(a.createdAt),
     );
 
   return (
@@ -89,7 +136,8 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                 : "bg-white border-navy-200 text-ink-700 hover:border-navy-300"
             }`}
           >
-            {t.label} <span className="tabular opacity-80">{counts[t.value]}</span>
+            {t.label}{" "}
+            <span className="tabular opacity-80">{counts[t.value]}</span>
           </button>
         ))}
         <label className="relative ml-auto w-full sm:w-64">
@@ -103,20 +151,31 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
           />
         </label>
       </div>
-      {!needle && <p className="text-xs text-ink-500 -mt-1">{TABS.find((t) => t.value === tab)!.hint}</p>}
+      {!needle && (
+        <p className="text-xs text-ink-500 -mt-1">
+          {TABS.find((t) => t.value === tab)!.hint}
+        </p>
+      )}
 
       {shown.length === 0 ? (
         <Card padded={false}>
           <EmptyState
             icon={<IconUsers className="w-6 h-6" />}
-            title={needle ? "Không tìm thấy khách nào" : "Chưa có khách nào ở mục này"}
+            title={
+              needle
+                ? "Không tìm thấy khách nào"
+                : "Chưa có khách nào ở mục này"
+            }
             description={needle ? "Thử gõ tên khác hoặc số điện thoại." : ""}
           />
         </Card>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {shown.map((r) => (
-            <li key={r.classId} className="bg-white rounded-2xl border border-navy-100 p-4 space-y-2 min-w-0">
+            <li
+              key={r.classId}
+              className="bg-white rounded-2xl border border-navy-100 p-4 space-y-2 min-w-0"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   {canEdit ? (
@@ -127,22 +186,33 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                       {r.name}
                     </Link>
                   ) : (
-                    <p className="font-semibold text-ink-900 truncate">{r.name}</p>
+                    <p className="font-semibold text-ink-900 truncate">
+                      {r.name}
+                    </p>
                   )}
                   {r.guardian && r.guardian !== r.name && (
-                    <p className="text-xs text-ink-500 truncate">Phụ huynh: {r.guardian}</p>
+                    <p className="text-xs text-ink-500 truncate">
+                      Phụ huynh: {r.guardian}
+                    </p>
                   )}
                 </div>
-                <span className={`shrink-0 inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold ${r.stageClass}`}>
+                <span
+                  className={`shrink-0 inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold ${r.stageClass}`}
+                >
                   {r.stageLabel}
                 </span>
               </div>
 
               <p className="text-sm text-ink-600 flex items-center gap-1.5 flex-wrap">
-                <SubjectIcon subject={r.subject} className="w-4 h-4 text-wood-500" />
+                <SubjectIcon
+                  subject={r.subject}
+                  className="w-4 h-4 text-wood-500"
+                />
                 {r.subject}
                 {r.schedule && <span className="tabular">· {r.schedule}</span>}
-                <span className="text-ink-400">· {r.teacherName ? `GV ${r.teacherName}` : "Chưa xếp GV"}</span>
+                <span className="text-ink-400">
+                  · {r.teacherName ? `GV ${r.teacherName}` : "Chưa xếp GV"}
+                </span>
               </p>
 
               <GroupNameCopy
@@ -163,7 +233,9 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                   {r.country ? (
                     <b className="text-ink-800">{r.country}</b>
                   ) : (
-                    <span className="text-amber-700">chưa ghi — bấm Sửa lớp để ghi</span>
+                    <span className="text-amber-700">
+                      chưa ghi — bấm Sửa lớp để ghi
+                    </span>
                   )}
                 </li>
                 <li>
@@ -171,27 +243,50 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                   {r.channel ? (
                     <b className="text-ink-800">{r.channel}</b>
                   ) : (
-                    <span className="text-amber-700">chưa ghi — bấm Sửa lớp để ghi</span>
+                    <span className="text-amber-700">
+                      chưa ghi — bấm Sửa lớp để ghi
+                    </span>
                   )}
                 </li>
                 {r.group === "trial_upcoming" && (
-                  <li>{r.nextLabel ? <>Học thử: <b className="text-ink-800">{r.nextLabel}</b></> : "Chưa có lịch học thử"}</li>
-                )}
-                {r.trialLabel && <li>Đã học thử: <b className="text-ink-800">{r.trialLabel}</b></li>}
-                {r.regularSessions > 0 && (
                   <li>
-                    Đã học {r.regularSessions} buổi chính thức{r.lastLabel ? ` · gần nhất ${r.lastLabel}` : ""}
+                    {r.nextLabel ? (
+                      <>
+                        Học thử: <b className="text-ink-800">{r.nextLabel}</b>
+                      </>
+                    ) : (
+                      "Chưa có lịch học thử"
+                    )}
                   </li>
                 )}
-                {r.group === "studying" && r.nextLabel && <li>Buổi tới: {r.nextLabel}</li>}
-                {r.group === "paused" && r.pausedLabel && <li>Dự kiến học lại: {r.pausedLabel}</li>}
+                {r.trialLabel && (
+                  <li>
+                    Đã học thử: <b className="text-ink-800">{r.trialLabel}</b>
+                  </li>
+                )}
+                {r.regularSessions > 0 && (
+                  <li>
+                    Đã học {r.regularSessions} buổi chính thức
+                    {r.lastLabel ? ` · gần nhất ${r.lastLabel}` : ""}
+                  </li>
+                )}
+                {r.group === "studying" && r.nextLabel && (
+                  <li>Buổi tới: {r.nextLabel}</li>
+                )}
+                {r.group === "paused" && r.pausedLabel && (
+                  <li>Dự kiến học lại: {r.pausedLabel}</li>
+                )}
               </ul>
 
               {tabOf(r) === "done" ? (
                 <p className="text-xs text-mint-700 bg-mint-50 rounded-lg px-3 py-2">
-                  ✓ {r.paidAmount > 0 ? (
+                  ✓{" "}
+                  {r.paidAmount > 0 ? (
                     <>
-                      Đã thu <b className="tabular">{r.paidAmount.toLocaleString("vi-VN")}đ</b>
+                      Đã thu{" "}
+                      <b className="tabular">
+                        {r.paidAmount.toLocaleString("vi-VN")}đ
+                      </b>
                     </>
                   ) : (
                     "Đã đóng tiền"
@@ -202,7 +297,8 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                       {r.payments.slice(0, 3).map((p) => (
                         <span key={p.id} className="flex items-center gap-2">
                           <span className="tabular">
-                            {p.paidAt.slice(8, 10)}/{p.paidAt.slice(5, 7)} · {p.amount.toLocaleString("vi-VN")}đ
+                            {p.paidAt.slice(8, 10)}/{p.paidAt.slice(5, 7)} ·{" "}
+                            {p.amount.toLocaleString("vi-VN")}đ
                           </span>
                           <span className="ml-auto">
                             <BillLink paymentId={p.id} hasBill={p.hasBill} />
@@ -213,23 +309,31 @@ export default function MyClassList({ rows, canEdit = false }: { rows: Row[]; ca
                   )}
                 </p>
               ) : (
-              <CollectPayment
-                classId={r.classId}
-                name={r.name}
-                subject={r.subject}
-                packageTotal={r.packageTotal}
-                paidAmount={r.paidAmount}
-                payments={r.payments}
-                hasAccount={r.hasAccount}
-                loginPhone={r.loginPhone}
-                existingAccountName={r.existingAccountName}
-              />
+                <>
+                  {(r.group === "trial_done" ||
+                    r.group === "trial_upcoming") && (
+                    <StageButtons classId={r.classId} name={r.name} />
+                  )}
+                  <CollectPayment
+                    classId={r.classId}
+                    name={r.name}
+                    subject={r.subject}
+                    packageTotal={r.packageTotal}
+                    paidAmount={r.paidAmount}
+                    payments={r.payments}
+                    hasAccount={r.hasAccount}
+                    loginPhone={r.loginPhone}
+                    existingAccountName={r.existingAccountName}
+                  />
+                </>
               )}
 
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    r.paid ? "bg-mint-50 text-mint-700" : "bg-ivory-100 text-ink-500"
+                    r.paid
+                      ? "bg-mint-50 text-mint-700"
+                      : "bg-ivory-100 text-ink-500"
                   }`}
                 >
                   {r.paid ? "✓ Đã đóng tiền" : "Chưa đóng tiền"}

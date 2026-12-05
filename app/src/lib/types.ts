@@ -324,8 +324,8 @@ const ONE_ON_ONE = "Học 1 kèm 1 online qua Zoom/Meet";
  * lúc thu tiền — sửa giá một chỗ là cả hai nơi đổi cùng nhau, không bao giờ
  * có chuyện trang chủ ghi một đằng hệ thống tính một nẻo.
  *
- * Bộ môn không có trong bảng này (VD Saxophone, hoặc môn admin tự gõ) thì
- * không có giá gợi ý, admin nhập số tiền bằng tay.
+ * Bộ môn không có trong bảng này (môn admin tự gõ) thì không có giá gợi ý,
+ * admin nhập số tiền bằng tay. Saxophone dùng giá Piano (xem getSuggestedPackagePrice).
  */
 export const PRICING: { subject: string; tiers: PricingTier[] }[] = [
   {
@@ -554,7 +554,10 @@ export function getSuggestedPackagePrice(
   subject: string,
   totalSessions: number
 ): number | null {
-  const tiers = PRICING.find((p) => p.subject === subject)?.tiers;
+  // Saxophone giá bằng Piano / Violin (8tr / 16tr) — chưa có trang giá riêng
+  // ở trang chủ nên mượn bảng của Piano thay vì thêm một tab rỗng.
+  const PRICE_ALIAS: Record<string, string> = { Saxophone: "Piano" };
+  const tiers = PRICING.find((p) => p.subject === (PRICE_ALIAS[subject] ?? subject))?.tiers;
   return tiers?.find((t) => t.sessions === totalSessions)?.price ?? null;
 }
 
