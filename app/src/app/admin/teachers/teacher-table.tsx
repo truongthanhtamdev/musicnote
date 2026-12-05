@@ -43,11 +43,18 @@ export default function TeacherTable({
     [teachers]
   );
 
-  const rows = useMemo(() => {
+  const searching = q.trim() !== "";
+  const matched = useMemo(() => {
     const needle = foldVietnamese(q.trim());
     if (!needle) return teachers;
     return teachers.filter((_, i) => haystacks[i].includes(needle));
   }, [teachers, haystacks, q]);
+  // Giáo viên đã nghỉ gom xuống cuối, gập lại — chỉ hiện khi bấm mở hoặc khi tìm kiếm.
+  const [showRetired, setShowRetired] = useState(false);
+  const retired = teachers.filter((t) => !t.active);
+  const rows = (searching || showRetired ? matched : matched.filter((t) => t.active))
+    .slice()
+    .sort((a, b) => Number(b.active) - Number(a.active));
 
   return (
     <div>
@@ -130,6 +137,17 @@ export default function TeacherTable({
           </tbody>
         </TableShell>
       )}
+      {!searching && retired.length > 0 && (
+        <div className="px-4 py-3 border-t border-navy-100">
+          <button
+            type="button"
+            onClick={() => setShowRetired((v) => !v)}
+            className="text-sm font-semibold text-ink-500 hover:text-ink-900"
+          >
+            {showRetired ? "▲ Ẩn giáo viên đã nghỉ" : `▼ Xem ${retired.length} giáo viên đã nghỉ`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -160,8 +178,11 @@ function DeleteTeacher({ teacher }: { teacher: TeacherLine }) {
         disabled={pending}
         className="text-sm border border-coral-100 text-coral-600 hover:bg-coral-50 rounded-lg px-2.5 py-1 disabled:opacity-50"
       >
-        {pending ? "..." : "Xoá"}
+        {pending ? "..." : teacher.active ? "Xoá" : "Xoá hẳn"}
       </button>
+      {state.notice && (
+        <p className="mt-1 text-xs text-mint-700 text-left max-w-[260px] whitespace-normal">{state.notice}</p>
+      )}
       {state.error && (
         <p className="mt-1 text-xs text-coral-600 text-left max-w-[260px] whitespace-normal">
           {state.error}

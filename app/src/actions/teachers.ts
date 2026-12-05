@@ -11,6 +11,8 @@ import { getUserByEmail, getUserById } from "@/lib/auth";
 export interface FormState {
   error?: string;
   success?: boolean;
+  /** Câu báo kết quả khi thao tác thành công nhưng cần người dùng biết thêm. */
+  notice?: string;
   /** Thông tin đăng nhập vừa tạo — hiện ra để chép gửi cho giáo viên. */
   newTeacher?: { name: string; email: string; phone: string; password: string };
 }
@@ -138,16 +140,41 @@ export async function deleteTeacherAction(
 
   const teacherId = Number(formData.get("teacher_id"));
   const teacher = db
-    .prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher'")
-    .get(teacherId) as { name: string } | undefined;
+    .prepare("SELECT name, active FROM users WHERE id = ? AND role = 'teacher'")
+    .get(teacherId) as { name: string; active: number } | undefined;
   if (!teacher) return { error: "Không tìm thấy giáo viên này" };
 
   const { c: attended } = db
     .prepare("SELECT COUNT(*) as c FROM attendance WHERE teacher_id = ?")
     .get(teacherId) as { c: number };
-  if (attended > 0) {
+  if (attended > 0 && !teacher.active) {
     return {
-      error: `${teacher.name} đã có ${attended} buổi điểm danh — xoá là mất lịch sử dạy và bảng lương cũ. Hãy chuyển sang "Ngừng hoạt động" thay vì xoá.`,
+      error: `${teacher.name} đã nghỉ và đã ẩn khỏi danh sách. Không xoá hẳn được vì còn ${attended} buổi dạy trong lịch sử và bảng lương cũ.`,
+    };
+  }
+  if (attended > 0) {
+    // Đã từng dạy: xoá hẳn là mất lịch sử dạy và bảng lương cũ. Thay vào đó
+    // cho nghỉ — khoá đăng nhập, ẩn khỏi danh sách giao lớp, lớp đang dạy trả
+    // về "Chưa xếp giáo viên" — còn buổi đã dạy và lương cũ giữ nguyên.
+    const freed = db
+      .prepare("UPDATE classes SET teacher_id = NULL WHERE teacher_id = ? AND status != 'ended'")
+      .run(teacherId).changes;
+    db.prepare("UPDATE users SET active = 0, session_version = session_version + 1 WHERE id = ?").run(teacherId);
+    logAudit(
+      session,
+      "tai_khoan",
+      `Cho nghỉ giáo viên ${teacher.name} (đã có ${attended} buổi dạy nên không xoá hẳn)${
+        freed ? `; ${freed} lớp chuyển về Chưa xếp giáo viên` : ""
+      }`
+    );
+    revalidatePath("/admin/teachers");
+    revalidatePath("/admin/assign");
+    revalidatePath("/admin/classes");
+    return {
+      success: true,
+      notice: `Đã cho ${teacher.name} nghỉ và ẩn khỏi danh sách. ${attended} buổi đã dạy và bảng lương cũ vẫn giữ${
+        freed ? `; ${freed} lớp đang dạy chuyển về "Chưa xếp giáo viên" — nhớ giao lại` : ""
+      }.`,
     };
   }
 
