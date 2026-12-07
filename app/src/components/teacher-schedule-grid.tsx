@@ -13,6 +13,7 @@ import {
   DURATION_OPTIONS,
   SUBJECT_SUGGESTIONS,
   PACKAGE_OPTIONS,
+  personKey,
   type ClassRow,
   type BusySlotRow,
 } from "@/lib/types";
@@ -20,6 +21,16 @@ import { IconAlert, IconPlus, SubjectIcon } from "./icons";
 import { btn, field } from "./ui";
 
 const SLOT_MINUTES = 30;
+
+/** Một khách: theo gói học nếu có (gồm cả anh chị em học chung gói), không thì theo tên. */
+const customerOf = (c: ClassRow) => (c.package_id ? `p${c.package_id}` : personKey(c));
+
+/** Chọn nhanh các ngày học hay gặp. */
+const DAY_PRESETS: { label: string; days: number[] }[] = [
+  { label: "2-4-6", days: [1, 3, 5] },
+  { label: "3-5-7", days: [2, 4, 6] },
+  { label: "T7-CN", days: [6, 0] },
+];
 
 function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
@@ -96,12 +107,22 @@ function QuickAddCell({
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(createClassAction, initialState);
+  // Khách học nhiều ngày trong tuần (VD T2-T4-T6 cùng giờ): tick thêm ngày,
+  // mỗi ngày thành một dòng lớp, dùng chung một gói.
+  const [days, setDays] = useState<number[]>([dayOfWeek]);
+  const [duration, setDuration] = useState("60");
+  const toggleDay = (d: number) =>
+    setDays((cur) => (cur.includes(d) ? (cur.length > 1 ? cur.filter((x) => x !== d) : cur) : [...cur, d]));
 
   const [handledState, setHandledState] = useState(state);
   if (state !== handledState) {
     setHandledState(state);
-    if (state.success) setOpen(false);
+    if (state.success) {
+      setOpen(false);
+      setDays([dayOfWeek]);
+    }
   }
+  const ordered = DAY_ORDER.filter((d) => days.includes(d));
 
   if (!open) {
     return (
@@ -117,15 +138,24 @@ function QuickAddCell({
   }
 
   return (
-    <div className="absolute z-20 bg-white border border-wood-300 rounded-2xl shadow-xl p-4 w-64 -translate-y-1 text-left">
+    <div
+      className={`absolute z-20 bg-white border border-wood-300 rounded-2xl shadow-xl p-4 w-72 -translate-y-1 text-left ${
+        dayOfWeek === 6 || dayOfWeek === 0 ? "right-0" : ""
+      }`}
+    >
       <p className="text-xs font-semibold text-ink-700 mb-2.5">
-        Thêm lớp · {DAY_LABELS[dayOfWeek]} {startTime}
+        Thêm lớp · {ordered.map((d) => DAY_LABELS[d]).join(", ")} lúc {startTime}
       </p>
       <form action={formAction} className="space-y-2">
         <input type="hidden" name="teacher_id" value={teacherId} />
         <input type="hidden" name="schedule_type" value="fixed" />
-        <input type="hidden" name="slot_day" value={dayOfWeek} />
-        <input type="hidden" name="slot_time" value={startTime} />
+        {ordered.map((d) => (
+          <span key={d} hidden>
+            <input type="hidden" name="slot_day" value={d} />
+            <input type="hidden" name="slot_time" value={startTime} />
+            <input type="hidden" name="slot_duration" value={duration} />
+          </span>
+        ))}
         <input
           name="student_name"
           required
@@ -133,6 +163,41 @@ function QuickAddCell({
           aria-label="Tên học viên"
           className={`${field} py-2`}
         />
+        <input
+          name="guardian_name"
+          placeholder="Tên phụ huynh / tên Facebook khách"
+          aria-label="Tên khách hàng (phụ huynh)"
+          className={`${field} py-2`}
+        />
+        <div>
+          <p className="text-[11px] text-ink-500 mb-1">Học các ngày (cùng giờ {startTime}):</p>
+          <div className="flex flex-wrap gap-1">
+            {DAY_ORDER.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => toggleDay(d)}
+                className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${
+                  days.includes(d) ? "border-wood-500 bg-wood-500 text-white" : "border-navy-200 bg-white text-ink-600"
+                }`}
+              >
+                {DAY_LABELS[d]}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-1 mt-1">
+            {DAY_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => setDays(p.days)}
+                className="rounded-md bg-ivory-100 px-1.5 py-0.5 text-[10px] font-semibold text-wood-700 hover:bg-wood-50"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <input
           name="subject"
           list="grid-subject-suggestions"
@@ -147,8 +212,8 @@ function QuickAddCell({
           ))}
         </datalist>
         <select
-          name="slot_duration"
-          defaultValue="60"
+          value={duration}
+          onChange={(e) => setDuration(e.target.value)}
           aria-label="Thời lượng"
           className={`${field} py-2`}
         >
@@ -183,7 +248,7 @@ function QuickAddCell({
             disabled={pending}
             className={`${btn.primary} px-3 py-1.5 text-xs flex-1`}
           >
-            {pending ? "Đang lưu..." : "Thêm lớp"}
+            {pending ? "Đang lưu..." : ordered.length > 1 ? `Thêm ${ordered.length} buổi/tuần` : "Thêm lớp"}
           </button>
           <button
             type="button"
@@ -217,10 +282,19 @@ export function TeacherScheduleGrid({
   mode: "admin" | "self";
 }) {
   const [isPending, startTransition] = useTransition();
-  const grid = buildGrid(
-    classes.filter((c) => c.status === "active"),
-    busySlots
-  );
+  const active = classes.filter((c) => c.status === "active");
+  const grid = buildGrid(active, busySlots);
+  // Các ngày trong tuần của từng khách — để ô lớp ghi "T2·T4·T6" và rê chuột
+  // vào một ô là sáng cả các buổi khác của khách đó.
+  const daysOf = new Map<string, number[]>();
+  for (const c of active) {
+    if (c.schedule_type === "flexible") continue;
+    const k = customerOf(c);
+    const list = daysOf.get(k) ?? [];
+    if (!list.includes(c.day_of_week)) list.push(c.day_of_week);
+    daysOf.set(k, list);
+  }
+  const [hovered, setHovered] = useState<string | null>(null);
   const flexibleClasses = classes.filter(
     (c) => c.status === "active" && c.schedule_type === "flexible"
   );
@@ -291,17 +365,47 @@ export function TeacherScheduleGrid({
                           ? "bg-amber-50 hover:bg-amber-100 border border-amber-300 text-ink-900"
                           : "bg-wood-100 hover:bg-wood-200 border border-wood-300 text-wood-900"
                       }`;
-                      const label = (cls: ClassRow) => (
-                        <>
-                          <span className="flex items-center gap-1 font-semibold truncate">
-                            <SubjectIcon subject={cls.subject} className="w-3 h-3 shrink-0 text-wood-600" />
-                            <span className="truncate">{cls.student_name}</span>
-                          </span>
-                          <span className="block text-[10px] text-wood-700 truncate">
-                            {clash ? `${cls.start_time} · ${cls.subject}` : cls.subject}
-                          </span>
-                        </>
-                      );
+                      const label = (cls: ClassRow) => {
+                        const week = DAY_ORDER.filter((x) => daysOf.get(customerOf(cls))?.includes(x));
+                        const guardian =
+                          mode === "admin" && cls.guardian_name && cls.guardian_name !== cls.student_name
+                            ? cls.guardian_name
+                            : null;
+                        return (
+                          <>
+                            <span className="flex items-center gap-1 font-semibold truncate">
+                              <SubjectIcon subject={cls.subject} className="w-3 h-3 shrink-0 text-wood-600" />
+                              <span className="truncate">{cls.student_name}</span>
+                            </span>
+                            {guardian && (
+                              <span className="block text-[10px] font-medium text-ink-700 truncate">
+                                PH: {guardian}
+                              </span>
+                            )}
+                            <span className="block text-[10px] text-wood-700 truncate">
+                              {clash ? `${cls.start_time} · ${cls.subject}` : cls.subject}
+                              {week.length > 1 && (
+                                <b className="ml-1 text-navy-700">{week.map((x) => DAY_LABELS[x]).join("·")}</b>
+                              )}
+                            </span>
+                          </>
+                        );
+                      };
+                      const hoverProps = (cls: ClassRow) => ({
+                        onMouseEnter: () => setHovered(customerOf(cls)),
+                        onMouseLeave: () => setHovered(null),
+                        title: [
+                          cls.student_name,
+                          cls.guardian_name && cls.guardian_name !== cls.student_name ? `PH: ${cls.guardian_name}` : "",
+                          mode === "admin" && cls.student_phone ? cls.student_phone : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      });
+                      const lit = (cls: ClassRow) =>
+                        hovered === customerOf(cls) && (daysOf.get(hovered)?.length ?? 0) > 1
+                          ? "ring-2 ring-navy-500"
+                          : "";
                       return (
                         <td
                           key={d}
@@ -317,7 +421,8 @@ export function TeacherScheduleGrid({
                                 <Link
                                   key={cls.id}
                                   href={`/admin/classes/${cls.id}`}
-                                  className={`${box} ${clash ? "" : "h-full"}`}
+                                  {...hoverProps(cls)}
+                                  className={`${box} ${clash ? "" : "h-full"} ${lit(cls)}`}
                                 >
                                   {label(cls)}
                                 </Link>
@@ -325,8 +430,9 @@ export function TeacherScheduleGrid({
                                 <Link
                                   key={cls.id}
                                   href={`/teacher/schedule?edit=${cls.id}#class-${cls.id}`}
+                                  {...hoverProps(cls)}
                                   title="Bấm để sửa lịch, tên hiển thị, link Google Meet"
-                                  className={`${box} ${clash ? "" : "h-full"}`}
+                                  className={`${box} ${clash ? "" : "h-full"} ${lit(cls)}`}
                                 >
                                   {label(cls)}
                                 </Link>
