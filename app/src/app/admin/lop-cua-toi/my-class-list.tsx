@@ -12,13 +12,18 @@ import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
 import StageButtons from "./stage-buttons";
 import { ContactLinks } from "@/components/contact-links";
-import { BillLink } from "@/components/bill-picker";
+import CarePanel from "./care-panel";
+import { CARE_TODO_TEXT, type CareTodo } from "@/lib/care";
 
 /**
  * Khách đang học mà đã đóng tiền là xong việc của người đặt hẹn — gom riêng
  * vào mục "Đã xong" cho khỏi lẫn vào việc cần làm.
  */
-type Tab = CoordinatorGroup | "done";
+type Tab = CoordinatorGroup | "done" | "todo";
+
+const TODO_ORDER: CareTodo[] = ["close", "collect", "renew", "checkin", "remind_trial"];
+const urgency = (r: CoordinatorClass) =>
+  r.todos.length ? Math.min(...r.todos.map((t) => TODO_ORDER.indexOf(t))) : 99;
 
 const tabOf = (r: CoordinatorClass): Tab =>
   r.group === "studying" && r.paid ? "done" : r.group;
@@ -34,6 +39,11 @@ type Row = CoordinatorClass & {
 };
 
 const TABS: { value: Tab; label: string; hint: string }[] = [
+  {
+    value: "todo",
+    label: "🔔 Việc cần làm",
+    hint: "Khách cần bạn liên hệ hôm nay: chốt khóa, thu tiền, nhắc gia hạn (còn 3 buổi), hỏi thăm (5–10 buổi một lần), nhắc học thử.",
+  },
   {
     value: "trial_upcoming",
     label: "Chờ học thử",
@@ -51,8 +61,8 @@ const TABS: { value: Tab; label: string; hint: string }[] = [
   },
   {
     value: "done",
-    label: "✓ Đã xong",
-    hint: "Đang học và đã đóng tiền — không cần làm gì thêm.",
+    label: "💚 Đang học · chăm sóc",
+    hint: "Khách đã đóng tiền. Cứ 5–10 buổi hỏi thăm khách 1 lần, gói còn 3 buổi thì nhắc gia hạn rồi thu tiền khóa mới ngay trên thẻ.",
   },
   {
     value: "paused",
@@ -69,12 +79,15 @@ const TABS: { value: Tab; label: string; hint: string }[] = [
 export default function MyClassList({
   rows,
   canEdit = false,
+  staffName,
 }: {
   rows: Row[];
   canEdit?: boolean;
+  staffName: string;
 }) {
   const counts = useMemo(() => {
     const m: Record<Tab, number> = {
+      todo: 0,
       trial_upcoming: 0,
       trial_done: 0,
       studying: 0,
@@ -82,7 +95,10 @@ export default function MyClassList({
       paused: 0,
       ended: 0,
     };
-    for (const r of rows) m[tabOf(r)]++;
+    for (const r of rows) {
+      m[tabOf(r)]++;
+      if (r.todos.length) m.todo++;
+    }
     return m;
   }, [rows]);
   // Mở sẵn mục cần làm nhất đang có khách.
@@ -90,6 +106,7 @@ export default function MyClassList({
     () =>
       (
         [
+          "todo",
           "trial_done",
           "studying",
           "trial_upcoming",
@@ -107,11 +124,15 @@ export default function MyClassList({
         ? foldVietnamese(
             `${r.name} ${r.guardian ?? ""} ${r.phone ?? ""}`.toLowerCase(),
           ).includes(needle)
-        : tabOf(r) === tab,
+        : tab === "todo"
+          ? r.todos.length > 0
+          : tabOf(r) === tab,
     )
     // Có lịch sắp tới thì buổi gần nhất lên trước; còn lại khách mới đặt lên trước.
     .sort((a, b) =>
-      a.nextDate && b.nextDate
+      tab === "todo" && !needle && urgency(a) !== urgency(b)
+        ? urgency(a) - urgency(b)
+        : a.nextDate && b.nextDate
         ? a.nextDate.localeCompare(b.nextDate)
         : a.nextDate
           ? -1
@@ -204,6 +225,19 @@ export default function MyClassList({
                 </span>
               </div>
 
+              {r.todos.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {r.todos.map((t) => (
+                    <span
+                      key={t}
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${CARE_TODO_TEXT[t].className}`}
+                    >
+                      🔔 {CARE_TODO_TEXT[t].label}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <p className="text-sm text-ink-600 flex items-center gap-1.5 flex-wrap">
                 <SubjectIcon
                   subject={r.subject}
@@ -279,36 +313,19 @@ export default function MyClassList({
                 )}
               </ul>
 
+              {r.group === "studying" && <CarePanel row={r} staffName={staffName} />}
               {tabOf(r) === "done" ? (
-                <p className="text-xs text-mint-700 bg-mint-50 rounded-lg px-3 py-2">
-                  ✓{" "}
-                  {r.paidAmount > 0 ? (
-                    <>
-                      Đã thu{" "}
-                      <b className="tabular">
-                        {r.paidAmount.toLocaleString("vi-VN")}đ
-                      </b>
-                    </>
-                  ) : (
-                    "Đã đóng tiền"
-                  )}{" "}
-                  — khách đang học, không cần làm gì thêm.
-                  {r.payments.length > 0 && (
-                    <span className="mt-1.5 flex flex-col gap-1 text-ink-600">
-                      {r.payments.slice(0, 3).map((p) => (
-                        <span key={p.id} className="flex items-center gap-2">
-                          <span className="tabular">
-                            {p.paidAt.slice(8, 10)}/{p.paidAt.slice(5, 7)} ·{" "}
-                            {p.amount.toLocaleString("vi-VN")}đ
-                          </span>
-                          <span className="ml-auto">
-                            <BillLink paymentId={p.id} hasBill={p.hasBill} />
-                          </span>
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </p>
+                <CollectPayment
+                  classId={r.classId}
+                  name={r.name}
+                  subject={r.subject}
+                  packageTotal={r.packageTotal}
+                  paidAmount={r.paidAmount}
+                  payments={r.payments}
+                  hasAccount={r.hasAccount}
+                  loginPhone={r.loginPhone}
+                  existingAccountName={r.existingAccountName}
+                />
               ) : (
                 <>
                   {(r.group === "trial_done" ||

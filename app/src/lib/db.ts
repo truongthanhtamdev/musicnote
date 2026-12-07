@@ -390,6 +390,22 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS idx_ai_chats_updated ON ai_chats(updated_at);
 
+    -- Nhật ký chăm sóc khách của người đặt hẹn: hỏi thăm sau mỗi 5–10 buổi,
+    -- nhắc gia hạn khi gói sắp hết. session_no = khách đã học bao nhiêu buổi
+    -- lúc ghi, để biết lần hỏi thăm tới đến hạn chưa.
+    CREATE TABLE IF NOT EXISTS care_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      staff_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      kind TEXT NOT NULL,
+      result TEXT,
+      note TEXT,
+      session_no INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_care_logs_class ON care_logs(class_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_care_logs_staff ON care_logs(staff_id, created_at);
+
     CREATE TABLE IF NOT EXISTS missed_dismissals (
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       session_date TEXT NOT NULL,

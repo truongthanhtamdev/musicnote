@@ -1,5 +1,6 @@
+import { CARE_CHECKIN_DUE, CARE_UNREACHED, RENEW_AT_REMAINING, type CareTodo } from "./care";
 import { db } from "./db";
-import { addDays, endMinutesOfDay, nextOccurrence, mostRecentOccurrence, toISODate, toMinutesOfDay, todayISO, now, foldVietnamese } from "./format";
+import { addDays, endMinutesOfDay, nextOccurrence, mostRecentOccurrence, toISODate, toMinutesOfDay, todayISO, now, foldVietnamese, localFromSqlUtc } from "./format";
 import {
   classStage,
   getSuggestedPackagePrice,
@@ -2526,6 +2527,18 @@ export interface CoordinatorClass {
   loginPhone: string | null;
   /** Tên tài khoản khác đang dùng số này (nếu có). */
   existingAccountName: string | null;
+  /** Gói đang học: đã học / tổng / còn lại. null khi lớp chưa gắn gói. */
+  pkg: { used: number; total: number; remaining: number } | null;
+  /** Nhật ký chăm sóc gần nhất, mới nhất trước. */
+  careLogs: { id: number; kind: string; result: string | null; note: string | null; sessionNo: number; date: string; staff: string | null }[];
+  /** Số buổi khách đã học: buổi điểm danh, hoặc số buổi của gói nếu lớn hơn (gói nhập tay buổi cũ). */
+  sessionsDone: number;
+  /** Học thêm bao nhiêu buổi từ lần hỏi thăm (liên lạc được) gần nhất. */
+  sinceCheckin: number;
+  /** Đã nhắc gia hạn cho gói hiện tại chưa (sau lần đóng tiền gần nhất). */
+  renewalReminded: boolean;
+  /** Việc cần làm với khách này, gấp nhất trước. */
+  todos: CareTodo[];
 }
 
 /**
@@ -2601,6 +2614,35 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
       : []
   );
   const accounts = listStudentAccountsByLogin();
+  const careByClass = new Map<number, CoordinatorClass["careLogs"]>();
+  for (const l of db
+    .prepare(
+      `SELECT l.id, l.class_id, l.kind, l.result, l.note, l.session_no, l.created_at, u.name AS staff
+         FROM care_logs l LEFT JOIN users u ON u.id = l.staff_id
+        WHERE l.class_id IN (${ph}) ORDER BY l.created_at DESC, l.id DESC`
+    )
+    .all(...ids) as {
+    id: number;
+    class_id: number;
+    kind: string;
+    result: string | null;
+    note: string | null;
+    session_no: number;
+    created_at: string;
+    staff: string | null;
+  }[]) {
+    if (!careByClass.has(l.class_id)) careByClass.set(l.class_id, []);
+    careByClass.get(l.class_id)!.push({
+      id: l.id,
+      kind: l.kind,
+      result: l.result,
+      note: l.note,
+      sessionNo: l.session_no,
+      date: localFromSqlUtc(l.created_at).slice(0, 10),
+      staff: l.staff,
+    });
+  }
+  const pkgOfGroup = new Map<string, number>();
 
   const rank: Record<CoordinatorGroup, number> = { trial_done: 4, trial_upcoming: 3, studying: 2, paused: 1, ended: 0 };
   const groups = new Map<string, CoordinatorClass>();
@@ -2650,12 +2692,20 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
         hasAccount: false,
         loginPhone: null,
         existingAccountName: null,
+        pkg: null,
+        careLogs: [],
+        sessionsDone: 0,
+        sinceCheckin: 0,
+        renewalReminded: false,
+        todos: [],
       } satisfies CoordinatorClass);
     if (rank[group] > rank[g.group] || groups.get(key) === undefined) {
       g.group = group;
       g.stage = c.stage;
       g.classId = c.id;
     }
+    if (c.package_id && c.status !== "ended" && !pkgOfGroup.has(key)) pkgOfGroup.set(key, c.package_id);
+    for (const l of careByClass.get(c.id) ?? []) g.careLogs.push(l);
     const slot = c.schedule_type === "flexible" ? "Linh động" : c.start_time ? formatClassSchedule(c) : "";
     if (slot && c.status !== "ended") g.schedule = g.schedule ? `${g.schedule} · ${slot}` : slot;
     g.phone ||= c.student_phone;
@@ -2684,10 +2734,37 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
     for (const p of paymentsByClass.get(c.id) ?? []) g.payments.push(p);
     groups.set(key, g);
   }
-  for (const g of groups.values()) {
+  const progress = getPackageProgressBatch([...new Set(pkgOfGroup.values())]);
+  const today = todayISO();
+  const tomorrow = toISODate(addDays(now(), 1));
+  for (const [key, g] of groups) {
     g.payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt));
     g.paidAmount = g.payments.reduce((s, p) => s + p.amount, 0);
     g.existingAccountName = g.loginPhone ? (accounts.get(g.loginPhone) ?? null) : null;
+
+    const pid = pkgOfGroup.get(key);
+    const p = pid != null ? progress.get(pid) : undefined;
+    g.pkg = p ? { used: p.used, total: p.total, remaining: p.remaining } : null;
+
+    g.careLogs.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const lastCheckin = g.careLogs.find((l) => l.kind === "checkin" && l.result !== CARE_UNREACHED);
+    g.sessionsDone = Math.max(g.regularSessions, g.pkg?.used ?? 0);
+    g.sinceCheckin = Math.max(0, g.sessionsDone - (lastCheckin?.sessionNo ?? 0));
+    const lastPaid = g.payments[0]?.paidAt ?? "";
+    g.renewalReminded = g.careLogs.some(
+      (l) => l.kind === "renewal" && l.result !== CARE_UNREACHED && l.date >= lastPaid
+    );
+    g.careLogs = g.careLogs.slice(0, 5);
+
+    const todos: CareTodo[] = [];
+    if (g.group === "trial_done") todos.push("close");
+    if (g.group === "studying" && !g.paid) todos.push("collect");
+    if (g.group === "studying" && g.pkg && g.pkg.remaining <= RENEW_AT_REMAINING && !g.renewalReminded)
+      todos.push("renew");
+    if (g.group === "studying" && g.paid && g.sinceCheckin >= CARE_CHECKIN_DUE) todos.push("checkin");
+    if (g.group === "trial_upcoming" && g.nextDate && (g.nextDate === today || g.nextDate === tomorrow))
+      todos.push("remind_trial");
+    g.todos = todos;
   }
   return [...groups.values()];
 }

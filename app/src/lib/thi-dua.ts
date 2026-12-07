@@ -13,6 +13,7 @@
 
 import { db } from "./db";
 import { getSetting, setSetting } from "./queries";
+import { CARE_UNREACHED } from "./care";
 import { localFromSqlUtc, monthRangeOf, todayISO, toISODate } from "./format";
 
 /* ------------------------------- Cấu hình -------------------------------- */
@@ -93,6 +94,7 @@ export const XP = {
   win: 50,
   checkin: 5,
   clip: 10,
+  care: 5,
 } as const;
 
 export const XP_RULES: { label: string; xp: number }[] = [
@@ -101,6 +103,7 @@ export const XP_RULES: { label: string; xp: number }[] = [
   { label: "Khách mới đóng tiền (chốt lớp)", xp: XP.win },
   { label: "Chấm công văn phòng", xp: XP.checkin },
   { label: "Nộp clip học viên (trang Clip)", xp: XP.clip },
+  { label: "Hỏi thăm / nhắc gia hạn khách đang học (Lớp của tôi)", xp: XP.care },
 ];
 
 /** Mỗi cấp cần thêm bấy nhiêu XP. Cấp tính theo XP trong tháng. */
@@ -126,7 +129,7 @@ export function levelOf(xp: number) {
 
 /* --------------------------------- Dữ liệu -------------------------------- */
 
-export type EventKind = "book" | "trial" | "win" | "checkin" | "clip";
+export type EventKind = "book" | "trial" | "win" | "checkin" | "clip" | "care";
 
 export interface KpiEvent {
   staffId: number | null;
@@ -473,6 +476,32 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       at: local,
       xp: XP.clip,
       label: c.title || `clip ${c.platform}`,
+    });
+  }
+
+  // Chăm khách đang học. Mỗi khách mỗi ngày chỉ cộng một lần, và "chưa liên
+  // lạc được" không có điểm — kẻo ghi liên tục để cày XP.
+  const careSeen = new Set<string>();
+  for (const l of db
+    .prepare(
+      `SELECT class_id, staff_id, kind, result, created_at FROM care_logs
+        WHERE staff_id IS NOT NULL AND (result IS NULL OR result != ?) ORDER BY created_at`
+    )
+    .all(CARE_UNREACHED) as { class_id: number; staff_id: number; kind: string; result: string | null; created_at: string }[]) {
+    const local = localFromSqlUtc(l.created_at);
+    const date = local.slice(0, 10);
+    if (date < from || date > to) continue;
+    const c = classes.get(l.class_id);
+    const k = `${l.staff_id}|${c ? customerKey(c) : l.class_id}|${date}`;
+    if (careSeen.has(k)) continue;
+    careSeen.add(k);
+    events.push({
+      staffId: l.staff_id,
+      kind: "care",
+      date,
+      at: local,
+      xp: XP.care,
+      label: c ? describe(c) : "khách đang học",
     });
   }
 

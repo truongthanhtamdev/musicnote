@@ -30,6 +30,7 @@ const KIND_TEXT: Record<KpiEvent["kind"], { icon: string; verb: string }> = {
   win: { icon: "🎉", verb: "chốt khách mới" },
   checkin: { icon: "🕘", verb: "chấm công" },
   clip: { icon: "🎬", verb: "nộp clip" },
+  care: { icon: "💚", verb: "chăm sóc khách" },
 };
 
 function whenText(date: string): string {

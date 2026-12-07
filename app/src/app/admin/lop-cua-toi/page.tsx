@@ -28,19 +28,20 @@ export default async function MyClassesPage() {
   const converted = rows.filter((r) => r.group === "studying" || r.bonusConversion || r.paid).length;
   const rate = tried ? Math.round((converted / tried) * 100) : 0;
   const collected = rows.reduce((s, r) => s + r.paidAmount, 0);
+  const todo = rows.filter((r) => r.todos.length > 0).length;
   const unpaid = rows.filter((r) => !r.paid && (r.group === "trial_done" || r.group === "studying")).length;
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Lớp của tôi"
-        subtitle="Các khách bạn đã đặt hẹn và tình trạng hiện tại — học thử chưa, có chốt lớp không, đã đóng tiền chưa. Khách đóng học phí thì bấm “Thu tiền” trên thẻ khách để ghi lại."
+        subtitle="Các khách bạn đã đặt hẹn và tình trạng hiện tại — học thử chưa, có chốt lớp không, đã đóng tiền chưa. Khách đóng học phí thì bấm “Thu tiền” trên thẻ khách để ghi lại. Khách đang học thì hỏi thăm 5–10 buổi một lần, còn 3 buổi thì nhắc gia hạn."
       />
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <MetricCard label="Khách đã đặt hẹn" value={total} unit="khách" />
-        <MetricCard label="Đã học thử" value={tried} unit="khách" />
+        <MetricCard label="Việc cần làm" value={todo} unit="khách" tone={todo ? "amber" : "navy"} hint="chốt, thu tiền, gia hạn, hỏi thăm" />
         <MetricCard label="Đã chốt lớp" value={converted} unit="khách" tone="mint" />
-        <MetricCard label="Tỉ lệ chốt" value={`${rate}%`} hint="trên số khách đã học thử" />
+        <MetricCard label="Tỉ lệ chốt" value={`${rate}%`} hint={`trên ${tried} khách đã học thử`} />
         <MetricCard
           label="Tiền đã thu"
           value={collected >= 1_000_000 ? `${(collected / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}tr` : formatVND(collected)}
@@ -49,7 +50,7 @@ export default async function MyClassesPage() {
         />
         <MetricCard label="Chưa đóng tiền" value={unpaid} unit="khách" tone={unpaid ? "amber" : "navy"} hint="đã học thử / đang học" />
       </div>
-      <MyClassList rows={rows} canEdit={isClassEditor(session)} />
+      <MyClassList rows={rows} canEdit={isClassEditor(session)} staffName={session.name} />
     </div>
   );
 }
