@@ -1283,6 +1283,20 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
 
   const stage = String(formData.get("stage") || main.stage);
   if (!CLASS_STAGES.some((s) => s.value === stage)) return { error: "Trạng thái không hợp lệ" };
+  if (isTeacher && stage !== main.stage && !["studying", "done", "paused"].includes(stage)) {
+    return { error: "Giáo viên chọn Đang học, DONE hoặc Tạm OFF" };
+  }
+  // Lớp Tạm OFF nhập từ file thường chưa có lịch: cho học lại mà không xếp lịch
+  // thì lớp không nằm trong lịch dạy nào, không ai điểm danh được.
+  if (classStage(stage).status === "active" && classStage(main.stage).status !== "active" && wanted.length === 0) {
+    return { error: "Lớp học lại cần có lịch — bấm “+ Thêm lịch” chọn thứ và giờ (hoặc giữ Tạm OFF)" };
+  }
+  // Lớp chưa có lịch cố định (linh động / Tạm OFF nhập từ file): lịch đầu tiên
+  // giáo viên thêm sẽ gắn thẳng vào lớp đó, các lịch sau mới thành buổi mới.
+  const keepsFixed = rows.some((r) => r.schedule_type === "fixed" && !removeIds.includes(r.id));
+  const firstNew = keepsFixed ? undefined : wanted.find((w) => w.sid === "new");
+  const converted = firstNew ? { day: firstNew.day, time: firstNew.time } : null;
+  if (firstNew) firstNew.sid = "converted";
   const pausedUntil = String(formData.get("paused_until") || "").trim() || null;
 
   const linkRaw = String(formData.get("messenger_url") || "").trim().slice(0, 300);
@@ -1300,6 +1314,13 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
 
   let scheduleChanged = false;
   db.transaction(() => {
+    if (converted) {
+      db.prepare(
+        "UPDATE classes SET schedule_type = 'fixed', day_of_week = ?, start_time = ?, start_date = ? WHERE id = ?"
+      ).run(converted.day, converted.time, toISODate(nextOccurrence(converted.day)), main.id);
+      changes.push(`xếp lịch ${DAY_LABELS[converted.day]} ${converted.time}`);
+      scheduleChanged = true;
+    }
     // Sửa ngày / giờ các buổi đang có.
     for (const w of wanted) {
       if (w.sid === "new") continue;
@@ -1383,7 +1404,9 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
     scheduleChanged = true;
   }
   // Thêm buổi mới (chép thông tin từ buổi chính).
-  const anchorId = rows.find((r) => !removeIds.includes(r.id))?.id;
+  const anchorId = converted
+    ? main.id
+    : rows.find((r) => r.schedule_type === "fixed" && !removeIds.includes(r.id))?.id;
   for (const w of wanted.filter((x) => x.sid === "new")) {
     if (!anchorId) break;
     const fd = new FormData();

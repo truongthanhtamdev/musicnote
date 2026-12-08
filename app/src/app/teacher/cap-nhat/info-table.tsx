@@ -29,6 +29,8 @@ export interface InfoRow {
 }
 
 const initialState: FormState = {};
+/** Giáo viên chỉ chọn 3 trạng thái; các trạng thái học phí khác do trung tâm đặt. */
+const TEACHER_STAGES: string[] = ["studying", "done", "paused"];
 const input =
   "w-full rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-sm tabular focus:border-wood-400 focus:outline-none";
 const lbl = "block text-[11px] font-semibold text-ink-500 mb-0.5";
@@ -111,10 +113,14 @@ function RowForm({ row }: { row: InfoRow }) {
 
         <div className="sm:col-span-2 lg:col-span-4">
           <label className={lbl}>Lịch học (thứ + giờ)</label>
-          {row.flexible ? (
-            <p className="py-1.5 text-sm text-ink-600">Lịch linh động — hẹn từng buổi</p>
-          ) : (
+          {(
             <div className="flex flex-wrap items-center gap-2">
+              {slots.length === 0 && (
+                <span className="text-sm text-amber-700">
+                  {row.flexible ? "Chưa có lịch cố định (lịch linh động / lớp nhập từ file)." : "Chưa có lịch."}{" "}
+                  {paused ? "Khách học lại thì bấm “+ Thêm lịch”." : ""}
+                </span>
+              )}
               {slots.map((s, i) => (
                 <span key={s.key} className="inline-flex items-center gap-1 rounded-lg bg-ivory-50 border border-ivory-200 p-1">
                   <span className="text-[10px] font-bold text-ink-400 px-0.5">L{i + 1}</span>
@@ -203,7 +209,7 @@ function RowForm({ row }: { row: InfoRow }) {
           <div>
             <label className={lbl}>Trạng thái</label>
             <select name="stage" value={stage} onChange={(e) => setStage(e.target.value)} className={input}>
-              {CLASS_STAGES.map((s) => (
+              {CLASS_STAGES.filter((s) => TEACHER_STAGES.includes(s.value) || s.value === row.stage).map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
@@ -261,8 +267,15 @@ function RowForm({ row }: { row: InfoRow }) {
   );
 }
 
+type Filter = "all" | "todo" | "paused";
+
 export default function InfoTable({ rows }: { rows: InfoRow[] }) {
   const done = rows.filter((r) => r.checkedAt).length;
+  const pausedCount = rows.filter((r) => classStage(r.stage).paused).length;
+  const [filter, setFilter] = useState<Filter>("all");
+  const shown = rows.filter((r) =>
+    filter === "todo" ? !r.checkedAt : filter === "paused" ? classStage(r.stage).paused : true
+  );
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-white border border-navy-100 px-4 py-3">
@@ -279,11 +292,37 @@ export default function InfoTable({ rows }: { rows: InfoRow[] }) {
           />
         </div>
       </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-ink-500">Bạn chưa có lớp nào.</p>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", `Tất cả ${rows.length}`],
+            ["todo", `Chưa rà ${rows.length - done}`],
+            ["paused", `Tạm OFF ${pausedCount}`],
+          ] as [Filter, string][]
+        ).map(([v, t]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setFilter(v)}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
+              filter === v ? "bg-wood-500 border-wood-500 text-white" : "bg-white border-navy-200 text-ink-700"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {filter === "paused" && (
+        <p className="text-xs text-ink-500 -mt-1">
+          Khách Tạm OFF: ghi ngày dự kiến học lại. Khách học lại thì thêm lịch rồi đổi trạng thái sang Đang học; khách nghỉ hẳn
+          thì chọn Không học.
+        </p>
+      )}
+      {shown.length === 0 ? (
+        <p className="text-sm text-ink-500">Không có khách nào ở mục này.</p>
       ) : (
         <ul className="space-y-3">
-          {rows.map((r) => (
+          {shown.map((r) => (
             <RowForm key={r.mainId} row={r} />
           ))}
         </ul>
