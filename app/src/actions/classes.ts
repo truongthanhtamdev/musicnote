@@ -1207,22 +1207,51 @@ export async function markClassPaidAction(classId: number, paid: boolean): Promi
  */
 export async function coordinatorSetStageAction(
   classId: number,
-  stage: "not_studying" | "study_later"
+  stage: "not_studying" | "study_later" | "paused" | "studying",
+  pausedUntil?: string | null
 ): Promise<{ error?: string }> {
   const session = await assertSession();
-  if (stage !== "not_studying" && stage !== "study_later") return { error: "Trạng thái không hợp lệ" };
+  if (!["not_studying", "study_later", "paused", "studying"].includes(stage)) return { error: "Trạng thái không hợp lệ" };
   const cls = getClass(classId);
   if (!cls) return { error: "Không tìm thấy lớp" };
   const own = session.role === "coordinator" && cls.coordinator_id === session.userId;
   if (!own && !canEditClass(session, classId)) return { error: "Bạn chỉ đổi được khách do chính mình đặt hẹn" };
   const info = classStage(stage);
   const ids = [classId, ...stageSiblingIds(classId)];
-  const update = db.prepare("UPDATE classes SET stage = ?, status = ?, paused_until = NULL WHERE id = ?");
-  for (const id of ids) update.run(info.value, info.status, id);
-  logAudit(session, "lop_hoc", `Đổi trạng thái ${cls.student_name} (${cls.subject}) → ${info.label}`);
+  const until = info.paused && pausedUntil && /^\d{4}-\d{2}-\d{2}$/.test(pausedUntil) ? pausedUntil : null;
+
+  if (stage === "studying") {
+    // Cho học lại: lớp phải có lịch cố định, không thì "đang học" mà không nằm
+    // trong lịch dạy nào. Lịch chạy lại từ buổi kế tiếp — không tính quãng nghỉ
+    // là buổi quên điểm danh.
+    const rows = ids.map((id) => getClass(id)).filter((c) => !!c).map((c) => c!);
+    const fixed = rows.filter((c) => c.schedule_type === "fixed" && c.day_of_week >= 0 && c.start_time);
+    if (!fixed.length) {
+      return { error: "Lớp chưa có lịch học — nhờ giáo viên vào Cập nhật lớp thêm lịch, hoặc báo quản lý xếp lịch" };
+    }
+    const up = db.prepare("UPDATE classes SET stage = 'studying', status = 'active', paused_until = NULL, start_date = ? WHERE id = ?");
+    const today = todayISO();
+    for (const c of fixed) {
+      const next = toISODate(nextOccurrence(c.day_of_week));
+      up.run(c.start_date && c.start_date > today ? c.start_date : next, c.id);
+    }
+  } else {
+    // Tạm OFF / không học: chỉ đổi trạng thái — lớp rời lịch dạy, còn điểm
+    // danh, học phí, gói học giữ nguyên để xem lại và học tiếp sau này.
+    const update = db.prepare("UPDATE classes SET stage = ?, status = ?, paused_until = ? WHERE id = ?");
+    for (const id of ids) update.run(info.value, info.status, until, id);
+  }
+  logAudit(
+    session,
+    "lop_hoc",
+    `Đổi trạng thái ${cls.student_name} (${cls.subject}) → ${info.label}${until ? ` (dự kiến học lại ${until})` : ""}`
+  );
   revalidatePath("/admin/lop-cua-toi");
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
+  revalidatePath("/teacher");
+  revalidatePath("/teacher/schedule");
+  revalidatePath("/student");
   return {};
 }
 

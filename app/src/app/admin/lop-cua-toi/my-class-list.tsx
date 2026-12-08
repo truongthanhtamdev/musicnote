@@ -11,6 +11,7 @@ import { IconSearch, IconUsers, SubjectIcon } from "@/components/icons";
 import { Card, EmptyState, field } from "@/components/ui";
 import CollectPayment from "./collect-payment";
 import StageButtons from "./stage-buttons";
+import PauseButtons from "./pause-buttons";
 import { ContactLinks } from "@/components/contact-links";
 import CarePanel from "./care-panel";
 import { CARE_TODO_TEXT, type CareTodo } from "@/lib/care";
@@ -67,7 +68,7 @@ const TABS: { value: Tab; label: string; hint: string }[] = [
   {
     value: "paused",
     label: "Tạm nghỉ",
-    hint: "Khách tạm OFF — có ngày học lại thì hiện bên dưới.",
+    hint: "Khách tạm OFF: không nằm trong lịch dạy nhưng vẫn giữ lịch sử học, học phí, số buổi còn lại. Khách quay lại thì bấm “Cho học lại”.",
   },
   {
     value: "ended",
@@ -314,6 +315,9 @@ export default function MyClassList({
               </ul>
 
               {r.group === "studying" && <CarePanel row={r} staffName={staffName} />}
+              {(r.group === "studying" || r.group === "paused") && (
+                <PauseButtons classId={r.classId} name={r.name} paused={r.group === "paused"} />
+              )}
               {tabOf(r) === "done" ? (
                 <CollectPayment
                   classId={r.classId}
