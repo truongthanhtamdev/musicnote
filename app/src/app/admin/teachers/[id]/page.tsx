@@ -186,6 +186,11 @@ export default async function TeacherDetailPage({
             title="Lớp đang phụ trách"
             count={classes.length}
             icon={<IconClasses className="w-4.5 h-4.5 text-wood-500" />}
+            action={
+              <span className="text-xs text-ink-500">
+                GV đã rà {classes.filter((c) => c.info_checked_at).length}/{classes.length}
+              </span>
+            }
           />
           <TeacherClassList classes={classes} />
         </Card>

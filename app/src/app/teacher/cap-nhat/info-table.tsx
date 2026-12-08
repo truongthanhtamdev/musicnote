@@ -1,0 +1,289 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { teacherSaveClassInfoAction } from "@/actions/classes";
+import type { FormState } from "@/actions/teachers";
+import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, classStage } from "@/lib/types";
+
+export interface InfoRow {
+  mainId: number;
+  ids: number[];
+  code: string | null;
+  customer: string;
+  child: string | null;
+  subject: string;
+  flexible: boolean;
+  slots: { id: number; day: number; time: string }[];
+  courseCount: number | null;
+  total: number | null;
+  bonus: number;
+  used: number | null;
+  stage: string;
+  stageLabel: string;
+  stageClass: string;
+  pausedUntil: string | null;
+  link: string | null;
+  /** "YYYY-MM-DD HH:MM" giờ trung tâm. */
+  checkedAt: string | null;
+  scheduleFixedAt: string | null;
+}
+
+const initialState: FormState = {};
+const input =
+  "w-full rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-sm tabular focus:border-wood-400 focus:outline-none";
+const lbl = "block text-[11px] font-semibold text-ink-500 mb-0.5";
+const dmhm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`;
+
+type Slot = { key: string; id: number | null; day: number; time: string };
+
+function RowForm({ row }: { row: InfoRow }) {
+  const [state, formAction, pending] = useActionState(teacherSaveClassInfoAction, initialState);
+  const [slots, setSlots] = useState<Slot[]>(() =>
+    row.slots.map((s) => ({ key: `s${s.id}`, id: s.id, day: s.day, time: s.time }))
+  );
+  const [removed, setRemoved] = useState<number[]>([]);
+  const [stage, setStage] = useState(row.stage);
+  const [dirty, setDirty] = useState(false);
+
+  // Lưu xong: lấy lại lịch mới từ máy chủ (trang tự tải lại dữ liệu), bỏ đánh dấu đã sửa.
+  const [handled, setHandled] = useState(state);
+  if (state !== handled) {
+    setHandled(state);
+    if (state.success) {
+      setDirty(false);
+      setRemoved([]);
+    }
+  }
+  const [lastSlots, setLastSlots] = useState(row.slots);
+  if (row.slots !== lastSlots) {
+    setLastSlots(row.slots);
+    setSlots(row.slots.map((s) => ({ key: `s${s.id}`, id: s.id, day: s.day, time: s.time })));
+  }
+
+  const paused = classStage(stage).paused;
+  const scheduleChangedToday =
+    row.scheduleFixedAt && row.checkedAt && row.scheduleFixedAt.slice(0, 10) === row.checkedAt.slice(0, 10);
+
+  return (
+    <li
+      className={`rounded-2xl border p-4 space-y-3 ${
+        row.scheduleFixedAt ? "bg-amber-50 border-amber-300" : "bg-white border-navy-100"
+      }`}
+    >
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink-900">
+            {row.customer}
+            <span className="ml-2 text-xs font-normal text-ink-500">{row.subject}</span>
+          </p>
+          {row.child && <p className="text-xs text-ink-500">Tên bé: {row.child}</p>}
+        </div>
+        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${row.stageClass}`}>
+          {row.stageLabel}
+        </span>
+      </div>
+
+      <form
+        action={formAction}
+        onChange={() => setDirty(true)}
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0"
+      >
+        <input type="hidden" name="main_id" value={row.mainId} />
+        {row.ids.map((id) => (
+          <input key={id} type="hidden" name="class_ids" value={id} />
+        ))}
+        {removed.map((id) => (
+          <input key={id} type="hidden" name="remove_id" value={id} />
+        ))}
+
+        <div>
+          <label className={lbl}>Mã HV</label>
+          {row.code ? (
+            <p className="py-1.5 text-sm font-semibold tabular text-ink-800">{row.code}</p>
+          ) : (
+            <input name="code" placeholder="VD P2606007" className={input} />
+          )}
+        </div>
+
+        <div className="sm:col-span-1 lg:col-span-3">
+          <label className={lbl}>Lịch học (thứ + giờ)</label>
+          {row.flexible ? (
+            <p className="py-1.5 text-sm text-ink-600">Lịch linh động — hẹn từng buổi</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {slots.map((s, i) => (
+                <span key={s.key} className="inline-flex items-center gap-1 rounded-lg bg-ivory-50 border border-ivory-200 p-1">
+                  <span className="text-[10px] font-bold text-ink-400 px-0.5">L{i + 1}</span>
+                  <input type="hidden" name="slot_id" value={s.id ?? "new"} />
+                  <select
+                    name="slot_day"
+                    value={s.day}
+                    onChange={(e) =>
+                      setSlots((cur) => cur.map((x) => (x.key === s.key ? { ...x, day: Number(e.target.value) } : x)))
+                    }
+                    aria-label={`Thứ lịch ${i + 1}`}
+                    className="rounded-md border border-navy-200 bg-white px-1.5 py-1 text-sm"
+                  >
+                    {DAY_ORDER.map((d) => (
+                      <option key={d} value={d}>
+                        {DAY_LABELS[d]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="time"
+                    name="slot_time"
+                    step={300}
+                    required
+                    value={s.time}
+                    onChange={(e) =>
+                      setSlots((cur) => cur.map((x) => (x.key === s.key ? { ...x, time: e.target.value } : x)))
+                    }
+                    aria-label={`Giờ lịch ${i + 1}`}
+                    className="rounded-md border border-navy-200 bg-white px-1.5 py-1 text-sm tabular"
+                  />
+                  {slots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSlots((cur) => cur.filter((x) => x.key !== s.key));
+                        if (s.id) setRemoved((r) => [...r, s.id!]);
+                        setDirty(true);
+                      }}
+                      className="px-1 text-coral-600 text-sm font-bold"
+                      aria-label="Bỏ lịch này"
+                      title="Bỏ lịch này"
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+              {slots.length < 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const last = slots[slots.length - 1];
+                    setSlots((cur) => [
+                      ...cur,
+                      { key: `n${Date.now()}`, id: null, day: last ? (last.day + 2) % 7 : 1, time: last?.time ?? "19:00" },
+                    ]);
+                    setDirty(true);
+                  }}
+                  className="rounded-lg border border-dashed border-navy-300 px-2.5 py-1.5 text-xs font-semibold text-wood-700 hover:bg-ivory-100"
+                >
+                  + Thêm lịch
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 sm:col-span-2 lg:col-span-2">
+          <div>
+            <label className={lbl}>Khóa HT</label>
+            <input name="course_count" type="number" min={1} defaultValue={row.courseCount ?? ""} className={input} />
+          </div>
+          <div>
+            <label className={lbl}>Số tiết ĐK</label>
+            <input name="total_sessions" type="number" min={1} defaultValue={row.total ?? ""} className={input} />
+          </div>
+          <div>
+            <label className={lbl}>Đã học</label>
+            <input name="used_sessions" type="number" min={0} defaultValue={row.used ?? ""} className={input} />
+          </div>
+          {row.bonus > 0 && <p className="col-span-3 text-[11px] text-ink-400">+ {row.bonus} tiết tặng</p>}
+        </div>
+
+        <div className={paused ? "grid grid-cols-2 gap-2" : ""}>
+          <div>
+            <label className={lbl}>Trạng thái</label>
+            <select name="stage" value={stage} onChange={(e) => setStage(e.target.value)} className={input}>
+              {CLASS_STAGES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {paused && (
+            <div>
+              <label className={lbl}>Dự kiến học lại</label>
+              <input name="paused_until" type="date" defaultValue={row.pausedUntil ?? ""} className={input} />
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className={lbl}>Link lớp học (nhóm Messenger / Zalo)</label>
+          <div className="flex gap-1.5">
+            <input name="messenger_url" defaultValue={row.link ?? ""} placeholder="Dán link nhóm" className={input} />
+            {row.link && (
+              <a
+                href={row.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"
+              >
+                Mở
+              </a>
+            )}
+          </div>
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={pending}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
+              dirty ? "bg-wood-500 hover:bg-wood-600" : "bg-navy-700 hover:bg-navy-800"
+            }`}
+          >
+            {pending ? "Đang lưu..." : dirty ? "Lưu thay đổi" : row.checkedAt ? "Lưu lại" : "✓ Thông tin đúng — xác nhận"}
+          </button>
+          {state.error && <span className="text-xs text-coral-700">{state.error}</span>}
+          {state.success && !dirty && <span className="text-xs text-mint-700">✓ Đã lưu vào hệ thống</span>}
+          <span className="ml-auto text-[11px] text-ink-400">
+            {row.checkedAt ? `Đã rà ${dmhm(row.checkedAt)}` : "Chưa rà"}
+            {row.scheduleFixedAt && (
+              <b className="ml-2 text-amber-700">
+                🟨 Đã sửa lịch {scheduleChangedToday ? "" : dmhm(row.scheduleFixedAt)}
+              </b>
+            )}
+          </span>
+        </div>
+      </form>
+    </li>
+  );
+}
+
+export default function InfoTable({ rows }: { rows: InfoRow[] }) {
+  const done = rows.filter((r) => r.checkedAt).length;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-2xl bg-white border border-navy-100 px-4 py-3">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-ink-800">
+            Đã rà {done}/{rows.length} khách
+          </span>
+          <span className="text-xs text-ink-500">Khách chưa rà xếp lên đầu</span>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-ivory-200 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-mint-500"
+            style={{ width: `${rows.length ? Math.round((done / rows.length) * 100) : 0}%` }}
+          />
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink-500">Bạn chưa có lớp nào.</p>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((r) => (
+            <RowForm key={r.mainId} row={r} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

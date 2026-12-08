@@ -13,6 +13,7 @@ import {
 import { todayISO, now } from "@/lib/format";
 import {
   IconCalendarCheck,
+  IconCheckCircle,
   IconClasses,
   IconClock,
   IconHome,
@@ -31,6 +32,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     { href: "/teacher", label: "Hôm nay", icon: <IconHome className={ICON} /> },
     { href: "/teacher/schedule", label: "Lịch dạy", icon: <IconClasses className={ICON} /> },
     { href: "/teacher/hoc-vien", label: "Học viên", icon: <IconUsers className={ICON} /> },
+    { href: "/teacher/cap-nhat", label: "Cập nhật lớp", icon: <IconCheckCircle className={ICON} /> },
     {
       href: "/teacher/attendance",
       label: "Điểm danh",

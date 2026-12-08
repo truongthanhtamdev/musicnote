@@ -117,6 +117,10 @@ export interface ClassRow {
   start_date: string | null;
   /** Link nhóm Messenger của lớp (bản sao điểm danh); null là chưa gắn. */
   messenger_url?: string | null;
+  /** Lần giáo viên rà / lưu thông tin lớp ở trang "Cập nhật lớp". */
+  info_checked_at?: string | null;
+  /** Lần giáo viên sửa lịch học ở trang đó — quản lý xem như ô tô vàng. */
+  schedule_fixed_at?: string | null;
   /** Đánh dấu tay đã đóng tiền (lớp cũ thu ngoài hệ thống). */
   paid_marked_at?: string | null;
   /** Lớp không theo gói: "đã học tới buổi mấy" giáo viên điền lần gần nhất. */

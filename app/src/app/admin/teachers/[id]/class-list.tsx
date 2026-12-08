@@ -54,9 +54,16 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
             <li key={c.id}>
               <Link
                 href={`/admin/classes/${c.id}`}
-                className="px-5 py-2.5 flex items-center justify-between gap-3 text-sm hover:bg-ivory-50 transition"
+                className={`px-5 py-2.5 flex items-center justify-between gap-3 text-sm transition ${
+                  c.schedule_fixed_at ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
+                }`}
+                title={c.schedule_fixed_at ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
               >
-                <span className="font-medium text-ink-900 truncate">{c.student_name}</span>
+                <span className="font-medium text-ink-900 truncate">
+                  {c.student_name}
+                  {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
+                  {!c.info_checked_at && <span className="ml-1.5 text-[11px] text-ink-400">· chưa rà</span>}
+                </span>
                 <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
               </Link>
             </li>

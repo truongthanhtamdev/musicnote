@@ -22,6 +22,8 @@ import {
 import {
   classStage,
   formatClassSchedule,
+  CLASS_STAGES,
+  DAY_LABELS,
   type ClassRow,
   MANAGE_ROLES,
   canonicalSubject,
@@ -879,14 +881,12 @@ function stageSiblingIds(classId: number): number[] {
 /** Hai bước "đang thử" của một khách mới. */
 const TRIAL_STAGES = ["trial", "trial_awaiting_fee"];
 
-export async function setClassStageAction(
-  classId: number,
-  stage: string,
-  pausedUntil?: string | null,
-  /** Lịch học xếp luôn lúc cho lớp học lại; bỏ trống thì giữ nguyên lịch cũ. */
-  schedule?: { dayOfWeek: number; startTime: string; startDate?: string } | null
-) {
-  await assertClassEditor(classId);
+/**
+ * Đổi trạng thái lớp (và các buổi cùng khách đang chung trạng thái), cộng
+ * thưởng chốt lớp khi khách đi từ học thử sang học chính thức. Phần dùng chung
+ * của trang lớp (quản lý) và trang "Cập nhật lớp" (giáo viên).
+ */
+function applyStage(classId: number, stage: string, pausedUntil?: string | null) {
   const info = classStage(stage);
   const before = db.prepare("SELECT stage FROM classes WHERE id = ?").get(classId) as
     | { stage: string }
@@ -913,6 +913,17 @@ export async function setClassStageAction(
         .get(classId);
     if (hadTrial) awardConversionForClass(classId, todayISO());
   }
+}
+
+export async function setClassStageAction(
+  classId: number,
+  stage: string,
+  pausedUntil?: string | null,
+  /** Lịch học xếp luôn lúc cho lớp học lại; bỏ trống thì giữ nguyên lịch cũ. */
+  schedule?: { dayOfWeek: number; startTime: string; startDate?: string } | null
+) {
+  await assertClassEditor(classId);
+  applyStage(classId, stage, pausedUntil);
   // Lớp Tạm OFF nhập từ Excel không có ngày/giờ. Chỉ bật lại trạng thái thôi
   // thì lớp "đang học" mà không nằm trong lịch tuần nào — giáo viên không thấy,
   // không ai điểm danh, lớp thành vô hình. Nên lúc cho học lại thì xếp lịch luôn.
@@ -1213,4 +1224,183 @@ export async function coordinatorSetStageAction(
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
   return {};
+}
+
+/**
+ * Giáo viên tự rà và cập nhật thông tin một khách của mình (trang "Cập nhật
+ * lớp"), theo đúng các cột file Excel của trung tâm: mã HV, lịch 1–3 + giờ,
+ * khóa thứ mấy, số tiết đăng ký / đã học, trạng thái (kể cả Tạm OFF), link
+ * nhóm lớp. Mỗi lần lưu ghi nhật ký để quản lý đối chiếu.
+ */
+export async function teacherSaveClassInfoAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const session = await assertSession();
+  const ids = formData
+    .getAll("class_ids")
+    .map(Number)
+    .filter((n) => n > 0);
+  if (!ids.length) return { error: "Dữ liệu không hợp lệ" };
+  const rows = db
+    .prepare(`SELECT * FROM classes WHERE id IN (${ids.map(() => "?").join(",")})`)
+    .all(...ids) as ClassRow[];
+  const isTeacher = session.role === "teacher";
+  if (
+    rows.length !== ids.length ||
+    rows.some((r) => (isTeacher ? r.teacher_id !== session.userId : !canEditClass(session, r.id)))
+  ) {
+    return { error: "Bạn chỉ cập nhật được lớp mình phụ trách" };
+  }
+  const main = rows.find((r) => r.id === Number(formData.get("main_id"))) ?? rows[0];
+  const changes: string[] = [];
+
+  // --- Lịch học: sửa buổi có sẵn, bỏ buổi, thêm buổi ---
+  const slotIds = formData.getAll("slot_id").map(String);
+  const slotDays = formData.getAll("slot_day").map(Number);
+  const slotTimes = formData.getAll("slot_time").map((t) => String(t).trim());
+  const removeIds = formData
+    .getAll("remove_id")
+    .map(Number)
+    .filter((id) => ids.includes(id));
+  const wanted = slotIds.map((sid, i) => ({ sid, day: slotDays[i], time: slotTimes[i] }));
+  if (wanted.some((w) => Number.isNaN(w.day) || w.day < 0 || w.day > 6 || !/^\d{2}:\d{2}$/.test(w.time))) {
+    return { error: "Mỗi lịch cần chọn đủ thứ và giờ học" };
+  }
+  const keys = wanted.map((w) => `${w.day}|${w.time}`);
+  if (new Set(keys).size !== keys.length) return { error: "Có hai lịch trùng thứ và giờ" };
+  if (rows.some((r) => r.schedule_type === "fixed") && wanted.length === 0 && removeIds.length) {
+    return { error: "Lớp phải còn ít nhất một lịch học (lớp nghỉ thì chọn trạng thái Tạm OFF / Không học)" };
+  }
+
+  // --- Gói học ---
+  const totalRaw = String(formData.get("total_sessions") || "").trim();
+  const usedRaw = String(formData.get("used_sessions") || "").trim();
+  const courseRaw = String(formData.get("course_count") || "").trim();
+  const total = totalRaw === "" ? null : Number(totalRaw);
+  const used = usedRaw === "" ? null : Number(usedRaw);
+  const course = courseRaw === "" ? null : Number(courseRaw);
+  if (total !== null && (!Number.isInteger(total) || total < 1 || total > 500)) return { error: "Số tiết đăng ký không hợp lệ" };
+  if (course !== null && (!Number.isInteger(course) || course < 1 || course > 50)) return { error: "Khóa học không hợp lệ" };
+  if (used !== null && (!Number.isInteger(used) || used < 0)) return { error: "Số tiết đã học không hợp lệ" };
+
+  const stage = String(formData.get("stage") || main.stage);
+  if (!CLASS_STAGES.some((s) => s.value === stage)) return { error: "Trạng thái không hợp lệ" };
+  const pausedUntil = String(formData.get("paused_until") || "").trim() || null;
+
+  const linkRaw = String(formData.get("messenger_url") || "").trim().slice(0, 300);
+  const link = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
+  if (linkRaw && !link) return { error: "Link nhóm chưa đúng — mở nhóm → Chia sẻ link → Sao chép rồi dán lại" };
+  const code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
+
+  let scheduleChanged = false;
+  db.transaction(() => {
+    // Sửa ngày / giờ các buổi đang có.
+    for (const w of wanted) {
+      if (w.sid === "new") continue;
+      const r = rows.find((x) => x.id === Number(w.sid));
+      if (!r) continue;
+      if (r.schedule_type === "fixed" && r.day_of_week === w.day && r.start_time === w.time) continue;
+      db.prepare("UPDATE classes SET schedule_type = 'fixed', day_of_week = ?, start_time = ? WHERE id = ?").run(
+        w.day,
+        w.time,
+        r.id
+      );
+      restartScheduleIfDayChanged(r.id, r, { scheduleType: "fixed", dayOfWeek: w.day });
+      changes.push(`lịch ${formatClassSchedule(r)} → ${DAY_LABELS[w.day]} ${w.time}`);
+      scheduleChanged = true;
+    }
+
+    // Gói: lớp chưa có gói mà giáo viên ghi số tiết thì tạo gói chung cho mọi buổi.
+    let packageId = main.package_id ?? rows.find((r) => r.package_id)?.package_id ?? null;
+    if (!packageId && total) {
+      packageId = Number(
+        db
+          .prepare("INSERT INTO packages (total_sessions, course_count, started_at) VALUES (?, ?, ?)")
+          .run(total, course ?? 1, todayISO()).lastInsertRowid
+      );
+      const setPkg = db.prepare("UPDATE classes SET package_id = ? WHERE id = ?");
+      for (const r of rows) setPkg.run(packageId, r.id);
+      changes.push(`tạo gói ${total} tiết`);
+    }
+    if (packageId) {
+      const pkg = db.prepare("SELECT total_sessions, course_count FROM packages WHERE id = ?").get(packageId) as {
+        total_sessions: number;
+        course_count: number;
+      };
+      if (total && total !== pkg.total_sessions) {
+        db.prepare("UPDATE packages SET total_sessions = ? WHERE id = ?").run(total, packageId);
+        changes.push(`số tiết ĐK ${pkg.total_sessions} → ${total}`);
+      }
+      if (course && course !== pkg.course_count) {
+        db.prepare("UPDATE packages SET course_count = ? WHERE id = ?").run(course, packageId);
+        changes.push(`khóa ${pkg.course_count} → ${course}`);
+      }
+      const counted = getPackageProgressBatch([packageId]).get(packageId)?.used ?? 0;
+      if (used !== null && used !== counted) {
+        db.prepare("UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?").run(
+          used,
+          packageId
+        );
+        changes.push(`đã học ${counted} → ${used}`);
+      }
+    }
+
+    const setAll = (sql: string, ...vals: (string | null)[]) => {
+      const st = db.prepare(sql);
+      for (const r of rows) st.run(...vals, r.id);
+    };
+    if ((link ?? null) !== (main.messenger_url ?? null)) {
+      setAll("UPDATE classes SET messenger_url = ? WHERE id = ?", link);
+      changes.push(link ? "gắn link nhóm" : "gỡ link nhóm");
+    }
+    // Mã HV là khoá để nhập lại file Excel — chỉ điền khi lớp chưa có mã.
+    if (code && !rows.some((r) => r.code)) {
+      setAll("UPDATE classes SET code = ? WHERE id = ?", code);
+      changes.push(`mã HV ${code}`);
+    }
+  })();
+
+  // Bỏ buổi: buổi đã từng điểm danh thì chỉ ngừng (giữ sổ sách), chưa thì xoá.
+  for (const id of removeIds) {
+    const attended = (db.prepare("SELECT COUNT(*) AS c FROM attendance WHERE class_id = ?").get(id) as { c: number }).c;
+    const r = rows.find((x) => x.id === id)!;
+    if (attended > 0) await endWeeklySlotAction(id, true);
+    else await removeWeeklySlotAction(id);
+    changes.push(`bỏ lịch ${formatClassSchedule(r)}`);
+    scheduleChanged = true;
+  }
+  // Thêm buổi mới (chép thông tin từ buổi chính).
+  const anchorId = rows.find((r) => !removeIds.includes(r.id))?.id;
+  for (const w of wanted.filter((x) => x.sid === "new")) {
+    if (!anchorId) break;
+    const fd = new FormData();
+    fd.set("class_id", String(anchorId));
+    fd.set("day_of_week", String(w.day));
+    fd.set("start_time", w.time);
+    fd.set("duration_minutes", String(main.duration_minutes || 60));
+    const res = await addWeeklySlotAction({}, fd);
+    if (res.error) return { error: `${DAY_LABELS[w.day]} ${w.time}: ${res.error}` };
+    changes.push(`thêm lịch ${DAY_LABELS[w.day]} ${w.time}`);
+    scheduleChanged = true;
+  }
+
+  if (stage !== main.stage) {
+    applyStage(main.id, stage, pausedUntil);
+    changes.push(`trạng thái ${classStage(main.stage).label} → ${classStage(stage).label}`);
+  } else if (classStage(stage).paused && pausedUntil !== (main.paused_until ?? null)) {
+    db.prepare("UPDATE classes SET paused_until = ? WHERE id = ?").run(pausedUntil, main.id);
+  }
+
+  const mark = db.prepare(
+    `UPDATE classes SET info_checked_at = datetime('now')${scheduleChanged ? ", schedule_fixed_at = datetime('now')" : ""}
+      WHERE (id = ? OR (package_id IS NOT NULL AND package_id = (SELECT package_id FROM classes WHERE id = ?)))`
+  );
+  for (const r of rows) mark.run(r.id, r.id);
+
+  logAudit(
+    session,
+    "lop_hoc",
+    `GV cập nhật thông tin ${main.student_name} (${main.subject})${changes.length ? ": " + changes.join("; ") : " — xác nhận đúng"}`
+  );
+  revalidateClassViews(main.id);
+  revalidatePath("/teacher/cap-nhat");
+  return { success: true };
 }

@@ -553,6 +553,11 @@ function migrate() {
   // Đánh dấu tay "đã đóng tiền" — lớp cũ thu tiền ngoài hệ thống, không có
   // khoản thu nào ghi lại nên trước đây cứ bị nhắc "chưa đóng học phí".
   ensureColumn("classes", "paid_marked_at", "TEXT");
+  // Giáo viên rà lại thông tin lớp ở trang "Cập nhật lớp": lần lưu gần nhất,
+  // và lần giáo viên sửa lịch học (để quản lý thấy lớp nào lịch đã đổi — như
+  // ô tô vàng trong file Excel).
+  ensureColumn("classes", "info_checked_at", "TEXT");
+  ensureColumn("classes", "schedule_fixed_at", "TEXT");
   ensureColumn("packages", "bonus_sessions", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("packages", "course_count", "INTEGER NOT NULL DEFAULT 1");
   backfillClassStages();
