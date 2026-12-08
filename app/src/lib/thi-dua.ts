@@ -219,6 +219,27 @@ export interface ThiDuaBoard {
   };
   staff: StaffScore[];
   feed: KpiEvent[];
+  /** Mọi khoản thu trong tháng của khách trung tâm, để soi từng bill tính vào doanh số. */
+  bills: BillRow[];
+}
+
+export interface BillRow {
+  id: number;
+  /** Người đặt hẹn được tính doanh số (người phụ trách khách); null là lớp chưa gắn ai. */
+  staffId: number | null;
+  staffName: string | null;
+  /** Người bấm ghi khoản thu. */
+  recordedBy: number | null;
+  recordedByName: string | null;
+  paidAt: string;
+  amount: number;
+  /** "Piano · Na (Úc)" — không lộ SĐT. */
+  label: string;
+  /** Khách mới (đóng lần đầu trong tháng) — tính vào KPI. */
+  isNew: boolean;
+  hasBill: boolean;
+  verified: boolean;
+  note: string | null;
 }
 
 interface ClassInfo {
@@ -656,7 +677,69 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       .filter((e) => e.kind !== "checkin" && e.staffId != null)
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 8),
+    bills: monthBills(classes, from, to),
   };
+}
+
+/** Các khoản thu trong tháng (lớp của trung tâm), mới nhất trước, kèm cờ khách mới. */
+function monthBills(classes: Map<number, ClassInfo>, from: string, to: string): BillRow[] {
+  const all = db
+    .prepare(
+      `SELECT p.id, p.class_id, p.amount, p.paid_at, p.note, p.recorded_by, p.bill_photo, p.verified_at, u.name AS recorder
+         FROM payments p LEFT JOIN users u ON u.id = p.recorded_by
+        WHERE p.class_id IS NOT NULL AND p.amount > 0`
+    )
+    .all() as {
+    id: number;
+    class_id: number;
+    amount: number;
+    paid_at: string;
+    note: string | null;
+    recorded_by: number | null;
+    bill_photo: string | null;
+    verified_at: string | null;
+    recorder: string | null;
+  }[];
+  const firstPaid = new Map<string, string>();
+  const coordinatorByKey = new Map<string, number>();
+  for (const c of classes.values()) {
+    if (c.source === "center" && c.coordinator_id && !coordinatorByKey.has(customerKey(c)))
+      coordinatorByKey.set(customerKey(c), c.coordinator_id);
+  }
+  for (const p of all) {
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const k = customerKey(c);
+    const prev = firstPaid.get(k);
+    if (!prev || p.paid_at < prev) firstPaid.set(k, p.paid_at);
+  }
+  const names = new Map(
+    (db.prepare("SELECT id, name FROM users").all() as { id: number; name: string }[]).map((u) => [u.id, u.name])
+  );
+  const rows: BillRow[] = [];
+  for (const p of all) {
+    if (p.paid_at < from || p.paid_at > to) continue;
+    const c = classes.get(p.class_id);
+    if (!c || c.source !== "center") continue;
+    const k = customerKey(c);
+    const first = firstPaid.get(k)!;
+    const staffId = c.coordinator_id ?? coordinatorByKey.get(k) ?? null;
+    rows.push({
+      id: p.id,
+      staffId,
+      staffName: staffId ? (names.get(staffId) ?? null) : null,
+      recordedBy: p.recorded_by,
+      recordedByName: p.recorder,
+      paidAt: p.paid_at,
+      amount: p.amount,
+      label: describe(c),
+      isNew: first >= from && first <= to,
+      hasBill: !!p.bill_photo,
+      verified: !!p.verified_at,
+      note: p.note,
+    });
+  }
+  return rows.sort((a, b) => b.paidAt.localeCompare(a.paidAt) || b.id - a.id);
 }
 
 /** Thứ Hai đầu tuần (YYYY-MM-DD) của ngày `iso`. */

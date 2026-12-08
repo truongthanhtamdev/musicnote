@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
+import BillsSection from "./bills-section";
 import { ADMIN_AREA_ROLES, MANAGE_ROLES } from "@/lib/types";
 import { formatVND, monthRangeOf, todayISO } from "@/lib/format";
 import {
@@ -522,6 +523,8 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
           </Card>
         </div>
       </div>
+
+      <BillsSection bills={board.bills} monthLabel={monthLabel} viewerId={session.userId} canManage={canManage} />
 
       {canManage && (
         <Card>

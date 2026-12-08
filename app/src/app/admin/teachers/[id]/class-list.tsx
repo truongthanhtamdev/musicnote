@@ -62,7 +62,6 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
                 <span className="font-medium text-ink-900 truncate">
                   {c.student_name}
                   {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
-                  {!c.info_checked_at && <span className="ml-1.5 text-[11px] text-ink-400">· chưa rà</span>}
                 </span>
                 <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
               </Link>
