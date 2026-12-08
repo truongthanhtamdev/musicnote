@@ -2,11 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { setClassStageAction } from "@/actions/classes";
-import { CLASS_STAGES, DAY_LABELS, classStage } from "@/lib/types";
+import { DAY_LABELS, classStage } from "@/lib/types";
 import { addDays, toISODate, now } from "@/lib/format";
 import { TimeSelect } from "@/components/time-select";
 import { btn, field } from "@/components/ui";
 import ClassStatusBadge from "../status-badge";
+
+/** Ba trạng thái chọn được: đang học, tạm nghỉ, học xong. */
+const SIMPLE_STAGES: Record<string, string> = { studying: "Đang học", paused: "Tạm OFF", done: "Xong (DONE)" };
 
 /**
  * Chọn trạng thái lớp theo bảng màu trung tâm.
@@ -73,9 +76,10 @@ export default function ClassStagePicker({
         onChange={(e) => onPick(e.target.value)}
         className={`${field} w-auto py-1.5`}
       >
-        {CLASS_STAGES.map((s) => (
-          <option key={s.value} value={s.value}>
-            {s.label}
+        {/* Chỉ 3 trạng thái hay dùng; lớp đang ở trạng thái khác (Học thử…) vẫn hiện trạng thái đó. */}
+        {[...(SIMPLE_STAGES[saved] ? [] : [saved]), ...Object.keys(SIMPLE_STAGES)].map((v) => (
+          <option key={v} value={v}>
+            {SIMPLE_STAGES[v] ?? classStage(v).label}
           </option>
         ))}
       </select>

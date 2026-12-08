@@ -1207,11 +1207,11 @@ export async function markClassPaidAction(classId: number, paid: boolean): Promi
  */
 export async function coordinatorSetStageAction(
   classId: number,
-  stage: "not_studying" | "study_later" | "paused" | "studying",
+  stage: "not_studying" | "study_later" | "paused" | "studying" | "done",
   pausedUntil?: string | null
 ): Promise<{ error?: string }> {
   const session = await assertSession();
-  if (!["not_studying", "study_later", "paused", "studying"].includes(stage)) return { error: "Trạng thái không hợp lệ" };
+  if (!["not_studying", "study_later", "paused", "studying", "done"].includes(stage)) return { error: "Trạng thái không hợp lệ" };
   const cls = getClass(classId);
   if (!cls) return { error: "Không tìm thấy lớp" };
   const own = session.role === "coordinator" && cls.coordinator_id === session.userId;

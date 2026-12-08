@@ -3,10 +3,17 @@
 import { useState, useTransition } from "react";
 import { coordinatorSetStageAction } from "@/actions/classes";
 
+type Simple = "studying" | "paused" | "done";
+const OPTIONS: { value: Simple; label: string }[] = [
+  { value: "studying", label: "Đang học" },
+  { value: "paused", label: "Tạm OFF" },
+  { value: "done", label: "Xong (DONE)" },
+];
+
 /**
- * Khách đang học xin nghỉ một thời gian: bấm Tạm OFF là lớp rời lịch dạy của
- * giáo viên (không bị nhắc điểm danh), còn lịch sử điểm danh, học phí, gói
- * học giữ nguyên. Khách quay lại thì bấm Cho học lại.
+ * Trạng thái khách đang học, chỉ 3 lựa chọn. Tạm OFF / Xong là lớp rời lịch
+ * dạy của giáo viên (không bị nhắc điểm danh), còn lịch sử điểm danh, học
+ * phí, gói học giữ nguyên. Chọn lại Đang học là lớp vào lịch từ buổi tới.
  */
 export default function PauseButtons({
   classId,
@@ -17,48 +24,47 @@ export default function PauseButtons({
   name: string;
   paused: boolean;
 }) {
+  const current: Simple = paused ? "paused" : "studying";
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<Simple>(current);
   const [until, setUntil] = useState("");
 
-  const run = (stage: "paused" | "studying") =>
+  const save = (stage: Simple, date: string | null) =>
     startTransition(async () => {
-      const res = await coordinatorSetStageAction(classId, stage, stage === "paused" ? until || null : null);
+      const res = await coordinatorSetStageAction(classId, stage, date);
       setError(res.error ?? "");
-      if (!res.error) setOpen(false);
+      if (res.error) setValue(current);
     });
 
-  if (paused) {
-    return (
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            if (confirm(`${name} học lại? Lớp sẽ vào lại lịch dạy từ buổi tới.`)) run("studying");
-          }}
-          className="rounded-lg bg-mint-600 hover:bg-mint-700 px-2.5 py-1 font-semibold text-white disabled:opacity-60"
-        >
-          ▶ Cho học lại
-        </button>
-        {error && <span className="text-coral-600">{error}</span>}
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="rounded-lg border border-navy-200 bg-white px-2.5 py-1 font-semibold text-ink-600 hover:bg-ivory-100"
+    <div className="rounded-xl border border-navy-100 bg-white px-3 py-2 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-xs font-semibold text-ink-600">Trạng thái</span>
+        <select
+          value={value}
+          disabled={pending}
+          aria-label={`Trạng thái của ${name}`}
+          onChange={(e) => {
+            const v = e.target.value as Simple;
+            setValue(v);
+            setError("");
+            if (v === "done" && !confirm(`${name} đã học xong? Lớp sẽ rời lịch dạy.`)) return setValue(current);
+            if (v === "studying") save("studying", null);
+            if (v === "done") save("done", null);
+          }}
+          className="rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-sm font-semibold"
         >
-          ⏸ Khách tạm OFF
-        </button>
-      ) : (
-        <span className="flex flex-wrap items-center gap-1.5 rounded-lg bg-ivory-100 px-2 py-1.5">
+          {OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {pending && <span className="text-xs text-ink-400">Đang lưu...</span>}
+      </div>
+      {value === "paused" && !paused && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-ink-600">Dự kiến học lại (không bắt buộc):</span>
           <input
             type="date"
@@ -69,20 +75,22 @@ export default function PauseButtons({
           <button
             type="button"
             disabled={pending}
-            onClick={() => run("paused")}
+            onClick={() => save("paused", until || null)}
             className="rounded-md bg-ink-700 px-2.5 py-1 font-semibold text-white disabled:opacity-60"
           >
-            {pending ? "Đang lưu..." : "Xác nhận tạm OFF"}
+            Xác nhận tạm OFF
           </button>
-          <button type="button" onClick={() => setOpen(false)} className="px-1 text-ink-500">
+          <button type="button" onClick={() => setValue(current)} className="px-1 text-ink-500">
             Huỷ
           </button>
-          <span className="w-full text-[11px] text-ink-500">
-            Lớp rời khỏi lịch dạy, giáo viên không bị nhắc điểm danh. Lịch sử học, học phí, số buổi còn lại giữ nguyên.
-          </span>
-        </span>
+        </div>
       )}
-      {error && <span className="text-coral-600">{error}</span>}
+      <p className="text-[11px] text-ink-500">
+        {!paused
+          ? "Tạm OFF hoặc Xong: lớp rời lịch dạy, vẫn giữ lịch sử học, học phí, số buổi còn lại."
+          : "Lớp không nằm trong lịch dạy. Lịch sử học, học phí, số buổi còn lại vẫn giữ nguyên — chọn Đang học khi khách học lại."}
+      </p>
+      {error && <p className="text-xs text-coral-600">{error}</p>}
     </div>
   );
 }

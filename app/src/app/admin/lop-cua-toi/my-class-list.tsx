@@ -72,8 +72,8 @@ const TABS: { value: Tab; label: string; hint: string }[] = [
   },
   {
     value: "ended",
-    label: "Không học",
-    hint: "Khách không học tiếp / đã nghỉ.",
+    label: "Xong / Không học",
+    hint: "Khách đã học xong (DONE) hoặc không học tiếp — lịch sử vẫn giữ để xem lại.",
   },
 ];
 
