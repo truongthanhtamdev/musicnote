@@ -1289,6 +1289,14 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   const link = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
   if (linkRaw && !link) return { error: "Link nhóm chưa đúng — mở nhóm → Chia sẻ link → Sao chép rồi dán lại" };
   const code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
+  // Tên theo đúng quy ước file trung tâm: có tên bé thì tên bé là tên học viên,
+  // "Tên HV / Phụ huynh" là phụ huynh; không có tên bé thì đó là tên học viên.
+  const customer = String(formData.get("customer") || "").trim().slice(0, 120);
+  const child = String(formData.get("child") || "").trim().slice(0, 120);
+  const hasNames = formData.has("customer");
+  if (hasNames && !customer && !child) return { error: "Cần có tên học viên / phụ huynh" };
+  const nextStudent = child || customer;
+  const nextGuardian = child && customer && customer !== child ? customer : null;
 
   let scheduleChanged = false;
   db.transaction(() => {
@@ -1351,10 +1359,17 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
       setAll("UPDATE classes SET messenger_url = ? WHERE id = ?", link);
       changes.push(link ? "gắn link nhóm" : "gỡ link nhóm");
     }
-    // Mã HV là khoá để nhập lại file Excel — chỉ điền khi lớp chưa có mã.
-    if (code && !rows.some((r) => r.code)) {
-      setAll("UPDATE classes SET code = ? WHERE id = ?", code);
-      changes.push(`mã HV ${code}`);
+    // Mã HV cũng là khoá khớp lớp khi nhập lại file Excel của trung tâm.
+    const oldCode = rows.find((r) => r.code)?.code ?? null;
+    if (formData.has("code") && (code || null) !== oldCode) {
+      setAll("UPDATE classes SET code = ? WHERE id = ?", code || null);
+      changes.push(`mã HV ${oldCode ?? "(trống)"} → ${code || "(trống)"}`);
+    }
+    if (hasNames && (nextStudent !== main.student_name || nextGuardian !== (main.guardian_name ?? null))) {
+      setAll("UPDATE classes SET student_name = ?, guardian_name = ? WHERE id = ?", nextStudent, nextGuardian);
+      changes.push(
+        `tên ${main.guardian_name ? `${main.guardian_name} / ` : ""}${main.student_name} → ${nextGuardian ? `${nextGuardian} / ` : ""}${nextStudent}`
+      );
     }
   })();
 

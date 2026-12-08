@@ -96,16 +96,20 @@ function RowForm({ row }: { row: InfoRow }) {
           <input key={id} type="hidden" name="remove_id" value={id} />
         ))}
 
+        <div className="sm:col-span-2 lg:col-span-2">
+          <label className={lbl}>Tên HV / Phụ huynh</label>
+          <input name="customer" defaultValue={row.customer} placeholder="VD MS Trần Thị Thủy" className={input} />
+        </div>
+        <div>
+          <label className={lbl}>Tên bé (nếu có)</label>
+          <input name="child" defaultValue={row.child ?? ""} placeholder="Để trống nếu học viên là người lớn" className={input} />
+        </div>
         <div>
           <label className={lbl}>Mã HV</label>
-          {row.code ? (
-            <p className="py-1.5 text-sm font-semibold tabular text-ink-800">{row.code}</p>
-          ) : (
-            <input name="code" placeholder="VD P2606007" className={input} />
-          )}
+          <input name="code" defaultValue={row.code ?? ""} placeholder="VD P2606007" className={input} />
         </div>
 
-        <div className="sm:col-span-1 lg:col-span-3">
+        <div className="sm:col-span-2 lg:col-span-4">
           <label className={lbl}>Lịch học (thứ + giờ)</label>
           {row.flexible ? (
             <p className="py-1.5 text-sm text-ink-600">Lịch linh động — hẹn từng buổi</p>
