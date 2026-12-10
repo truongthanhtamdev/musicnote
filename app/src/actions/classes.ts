@@ -1471,3 +1471,70 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   revalidatePath("/teacher/cap-nhat");
   return { success: true };
 }
+
+/**
+ * Gộp lớp `classId` vào khách của lớp `targetId`: hai dòng lớp đang ghi thành
+ * hai khách (khác tên) nhưng thật ra là một khách học nhiều buổi/tuần. Lớp này
+ * (và các buổi chung gói với nó) lấy thông tin khách, trạng thái và gói học
+ * của lớp đích; điểm danh và học phí đã ghi vẫn nằm nguyên trên từng buổi.
+ */
+export async function mergeClassIntoAction(classId: number, targetId: number): Promise<{ error?: string }> {
+  const session = await assertClassEditor(classId);
+  await assertClassEditor(targetId);
+  if (!MANAGE_ROLES.includes(session.role)) return { error: "Chỉ quản lý được gộp lớp" };
+  if (classId === targetId) return { error: "Chọn một lớp khác" };
+  const src = getClass(classId);
+  const dst = getClass(targetId);
+  if (!src || !dst) return { error: "Không tìm thấy lớp" };
+
+  const moving = customerClassIds(classId);
+  if (customerClassIds(targetId).some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
+
+  db.transaction(() => {
+    // Gói: dùng gói của lớp đích; lớp đích chưa có gói mà lớp này có thì cả
+    // khách dùng chung gói của lớp này.
+    let packageId = dst.package_id;
+    if (!packageId && src.package_id) {
+      packageId = src.package_id;
+      const setPkg = db.prepare("UPDATE classes SET package_id = ? WHERE id = ?");
+      for (const id of customerClassIds(targetId)) setPkg.run(packageId, id);
+    }
+    const up = db.prepare(
+      `UPDATE classes SET student_name = ?, guardian_name = ?, student_phone = ?, facebook_url = ?, student_user_id = ?,
+              code = ?, messenger_url = ?, coordinator_id = ?, country = ?, customer_channel = ?, customer_channel_note = ?,
+              teacher_label = ?, package_id = ?, stage = ?, status = ?, paused_until = ?
+        WHERE id = ?`
+    );
+    for (const id of moving) {
+      up.run(
+        dst.student_name,
+        dst.guardian_name,
+        dst.student_phone ?? src.student_phone,
+        dst.facebook_url ?? src.facebook_url,
+        dst.student_user_id ?? src.student_user_id,
+        dst.code ?? src.code,
+        dst.messenger_url ?? src.messenger_url ?? null,
+        dst.coordinator_id ?? src.coordinator_id,
+        dst.country ?? src.country ?? null,
+        dst.customer_channel ?? src.customer_channel ?? null,
+        dst.customer_channel_note ?? src.customer_channel_note ?? null,
+        dst.teacher_id === src.teacher_id ? dst.teacher_label : src.teacher_label,
+        packageId,
+        dst.stage,
+        dst.status,
+        dst.paused_until,
+        id
+      );
+    }
+  })();
+
+  logAudit(
+    session,
+    "lop_hoc",
+    `Gộp lớp ${src.student_name} (${formatClassSchedule(src)}) vào khách ${dst.student_name} (${formatClassSchedule(dst)})`
+  );
+  revalidateClassViews(classId);
+  revalidateClassViews(targetId);
+  revalidatePath("/admin/lop-cua-toi");
+  return {};
+}

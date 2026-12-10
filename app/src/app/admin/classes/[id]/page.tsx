@@ -12,6 +12,7 @@ import {
   listStudents,
   getPackageProgress,
   listSiblingClasses,
+  listClasses,
   listPackageSlots,
   sessionNumberMap,
   getTuitionStatusForClasses,
@@ -34,6 +35,8 @@ import EditClassForm from "./edit-class-form";
 import WeeklySlots from "./weekly-slots";
 import ClassActions from "./class-actions";
 import PackageWidget from "./package-widget";
+import MergeWidget from "./merge-widget";
+import { customerClassIds } from "@/lib/bonus";
 import { wheelBonusForPhone } from "@/lib/wheel-state";
 import { contactEmailOf } from "@/lib/mail";
 import CoordinatorWidget from "./coordinator-widget";
@@ -92,6 +95,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
       label: formatClassSchedule(s),
       progress: getPackageProgress(s)!,
     }));
+
+  // Lớp khác cùng giáo viên (chưa cùng khách) — để gộp hai lớp ghi nhầm thành hai khách.
+  const sameCustomer = new Set(customerClassIds(cls.id));
+  const mergeCandidates =
+    canManage && cls.teacher_id
+      ? listClasses({ teacherId: cls.teacher_id })
+          .filter((c) => c.status !== "ended" && !sameCustomer.has(c.id) && c.id !== cls.id)
+          .filter((c) => !(cls.package_id && c.package_id === cls.package_id))
+          .sort((a, b) => a.student_name.localeCompare(b.student_name, "vi"))
+          .map((c) => ({ id: c.id, label: `${c.student_name} · ${c.subject} · ${formatClassSchedule(c)}` }))
+      : [];
 
   return (
     <div className="space-y-5">
@@ -196,6 +210,12 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
             <Card padded={false}>
               <CardHeader title="Buổi học trong tuần" count={weeklySlots.length} />
               <WeeklySlots classId={cls.id} slots={weeklySlots} />
+            </Card>
+          )}
+          {mergeCandidates.length > 0 && (
+            <Card padded={false}>
+              <CardHeader title="Gộp lớp" />
+              <MergeWidget classId={cls.id} name={cls.student_name} candidates={mergeCandidates} />
             </Card>
           )}
         </div>
