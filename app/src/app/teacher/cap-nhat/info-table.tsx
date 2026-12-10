@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { teacherSaveClassInfoAction } from "@/actions/classes";
 import type { FormState } from "@/actions/teachers";
 import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, classStage } from "@/lib/types";
+import { CustomerActions, DeletedList } from "./customer-actions";
 
 export interface InfoRow {
   mainId: number;
@@ -38,7 +39,7 @@ const dmhm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16
 
 type Slot = { key: string; id: number | null; day: number; time: string };
 
-function RowForm({ row }: { row: InfoRow }) {
+function RowForm({ row, others }: { row: InfoRow; others: { mainId: number; label: string }[] }) {
   const [state, formAction, pending] = useActionState(teacherSaveClassInfoAction, initialState);
   const [slots, setSlots] = useState<Slot[]>(() =>
     row.slots.map((s) => ({ key: `s${s.id}`, id: s.id, day: s.day, time: s.time }))
@@ -263,13 +264,26 @@ function RowForm({ row }: { row: InfoRow }) {
           </span>
         </div>
       </form>
+      <CustomerActions
+        ids={row.ids}
+        mainId={row.mainId}
+        name={row.customer}
+        paused={classStage(row.stage).paused}
+        others={others}
+      />
     </li>
   );
 }
 
 type Filter = "all" | "todo" | "paused";
 
-export default function InfoTable({ rows }: { rows: InfoRow[] }) {
+type Deleted = { ids: number[]; name: string; subject: string; schedule: string[]; at: string };
+
+export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; deleted?: Deleted[] }) {
+  const labelOf = (r: InfoRow) =>
+    `${r.customer}${r.child ? ` (${r.child})` : ""} · ${r.subject}${
+      r.slots.length ? ` · ${r.slots.map((s) => `${DAY_LABELS[s.day]} ${s.time}`).join(", ")}` : ""
+    }`;
   const done = rows.filter((r) => r.checkedAt).length;
   const pausedCount = rows.filter((r) => classStage(r.stage).paused).length;
   const [filter, setFilter] = useState<Filter>("all");
@@ -323,10 +337,15 @@ export default function InfoTable({ rows }: { rows: InfoRow[] }) {
       ) : (
         <ul className="space-y-3">
           {shown.map((r) => (
-            <RowForm key={r.mainId} row={r} />
+            <RowForm
+              key={r.mainId}
+              row={r}
+              others={rows.filter((o) => o.mainId !== r.mainId).map((o) => ({ mainId: o.mainId, label: labelOf(o) }))}
+            />
           ))}
         </ul>
       )}
+      <DeletedList items={deleted} />
     </div>
   );
 }

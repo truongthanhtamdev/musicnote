@@ -121,6 +121,11 @@ export interface ClassRow {
   info_checked_at?: string | null;
   /** Lần giáo viên sửa lịch học ở trang đó — quản lý xem như ô tô vàng. */
   schedule_fixed_at?: string | null;
+  /** Đã xoá (vào thùng rác) lúc nào; null là chưa xoá. */
+  deleted_at?: string | null;
+  deleted_by?: number | null;
+  /** Trạng thái trước khi xoá — để khôi phục đúng như cũ. */
+  deleted_prev_stage?: string | null;
   /** Đánh dấu tay đã đóng tiền (lớp cũ thu ngoài hệ thống). */
   paid_marked_at?: string | null;
   /** Lớp không theo gói: "đã học tới buổi mấy" giáo viên điền lần gần nhất. */

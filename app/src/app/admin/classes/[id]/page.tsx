@@ -36,6 +36,8 @@ import WeeklySlots from "./weekly-slots";
 import ClassActions from "./class-actions";
 import PackageWidget from "./package-widget";
 import MergeWidget from "./merge-widget";
+import RestoreButton from "./restore-button";
+import { localFromSqlUtc } from "@/lib/format";
 import { customerClassIds } from "@/lib/bonus";
 import { wheelBonusForPhone } from "@/lib/wheel-state";
 import { contactEmailOf } from "@/lib/mail";
@@ -197,6 +199,16 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
           canOpenAssign={canManage}
         />
       </div>
+
+      {cls.deleted_at && (
+        <div className="rounded-2xl border border-coral-200 bg-coral-50 px-4 py-3 text-sm text-coral-800 flex flex-wrap items-center gap-3">
+          <span>
+            🗑 Khách này đã bị xoá{cls.deleted_by ? ` bởi ${getUserById(cls.deleted_by)?.name ?? "?"}` : ""} lúc{" "}
+            {localFromSqlUtc(cls.deleted_at).slice(0, 16)} — lịch sử điểm danh, học phí vẫn còn.
+          </span>
+          <RestoreButton ids={customerClassIds(cls.id)} />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         <div className="space-y-5">

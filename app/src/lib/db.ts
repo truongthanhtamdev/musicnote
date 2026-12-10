@@ -558,6 +558,11 @@ function migrate() {
   // ô tô vàng trong file Excel).
   ensureColumn("classes", "info_checked_at", "TEXT");
   ensureColumn("classes", "schedule_fixed_at", "TEXT");
+  // Xoá khách kiểu "bỏ vào thùng rác": lớp kết thúc, ẩn khỏi trang giáo viên,
+  // nhưng điểm danh / học phí còn nguyên và khôi phục lại được (lỡ tay bấm xoá).
+  ensureColumn("classes", "deleted_at", "TEXT");
+  ensureColumn("classes", "deleted_by", "INTEGER");
+  ensureColumn("classes", "deleted_prev_stage", "TEXT");
   ensureColumn("packages", "bonus_sessions", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("packages", "course_count", "INTEGER NOT NULL DEFAULT 1");
   backfillClassStages();

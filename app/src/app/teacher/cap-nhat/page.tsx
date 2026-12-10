@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { getPackageProgressForClasses, listClassesForTeacher } from "@/lib/queries";
-import { classStage, DAY_ORDER, personKey } from "@/lib/types";
+import { classStage, DAY_ORDER, formatClassSchedule, personKey } from "@/lib/types";
 import { localFromSqlUtc } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
 import InfoTable, { type InfoRow } from "./info-table";
@@ -11,7 +11,21 @@ import InfoTable, { type InfoRow } from "./info-table";
  */
 export default async function TeacherClassInfoPage() {
   const session = await getSession();
-  const classes = listClassesForTeacher(session!.userId).filter((c) => c.status !== "ended");
+  const all = listClassesForTeacher(session!.userId);
+  const classes = all.filter((c) => c.status !== "ended" && !c.deleted_at);
+  // Khách đã xoá (thùng rác) — gom theo khách để khôi phục một lần.
+  const trash = new Map<string, { ids: number[]; name: string; subject: string; schedule: string[]; at: string }>();
+  for (const c of all.filter((x) => x.deleted_at)) {
+    const key = c.package_id ? `p${c.package_id}` : `${personKey(c)}|${c.subject}`;
+    const t = trash.get(key) ?? { ids: [], name: c.guardian_name || c.student_name, subject: c.subject, schedule: [], at: c.deleted_at! };
+    t.ids.push(c.id);
+    if (c.schedule_type === "fixed" && c.start_time) t.schedule.push(formatClassSchedule(c));
+    if (c.deleted_at! > t.at) t.at = c.deleted_at!;
+    trash.set(key, t);
+  }
+  const deleted = [...trash.values()]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((t) => ({ ...t, at: localFromSqlUtc(t.at) }));
   const progress = getPackageProgressForClasses(classes);
 
   const groups = new Map<string, typeof classes>();
@@ -61,7 +75,7 @@ export default async function TeacherClassInfoPage() {
         title="Cập nhật lớp"
         subtitle="Rà lại từng khách cho khớp với file của trung tâm: mã HV, lịch học, khóa, số tiết, trạng thái và link nhóm lớp. Sửa xong bấm Lưu — lớp nào sửa lịch sẽ được tô vàng để quản lý kiểm tra."
       />
-      <InfoTable rows={rows} />
+      <InfoTable rows={rows} deleted={deleted} />
     </div>
   );
 }

@@ -21,7 +21,8 @@ import StudentList, { type StudentGroup, type StudentTab } from "./student-list"
 export default async function TeacherStudentsPage() {
   const session = await getSession();
   const teacherId = session!.userId;
-  const classes = listClassesForTeacher(teacherId);
+  // Khách đã xoá (thùng rác ở trang Cập nhật lớp) không hiện ở đây.
+  const classes = listClassesForTeacher(teacherId).filter((c) => !c.deleted_at);
   const scheduled = new Map(annotateSchedule(classes).map((c) => [c.id, c]));
   const progressByPackage = getPackageProgressForClasses(classes);
 

@@ -1478,16 +1478,28 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
  * (và các buổi chung gói với nó) lấy thông tin khách, trạng thái và gói học
  * của lớp đích; điểm danh và học phí đã ghi vẫn nằm nguyên trên từng buổi.
  */
-export async function mergeClassIntoAction(classId: number, targetId: number): Promise<{ error?: string }> {
-  const session = await assertClassEditor(classId);
-  await assertClassEditor(targetId);
-  if (!MANAGE_ROLES.includes(session.role)) return { error: "Chỉ quản lý được gộp lớp" };
+export async function mergeClassIntoAction(
+  classId: number,
+  targetId: number,
+  /** Các buổi khác của cùng khách (khách chưa có gói thì không tự tìm ra được). */
+  alsoIds: number[] = []
+): Promise<{ error?: string }> {
+  const session = await assertSession();
   if (classId === targetId) return { error: "Chọn một lớp khác" };
   const src = getClass(classId);
   const dst = getClass(targetId);
   if (!src || !dst) return { error: "Không tìm thấy lớp" };
+  const moving = [...new Set([...customerClassIds(classId), ...alsoIds])];
+  // Giáo viên gộp được khách của chính mình; còn lại là quản lý.
+  const ownAll = (ids: number[]) =>
+    ids.every((id) => (db.prepare("SELECT teacher_id FROM classes WHERE id = ?").get(id) as { teacher_id: number | null } | undefined)?.teacher_id === session.userId);
+  if (session.role === "teacher") {
+    if (!ownAll([...moving, targetId])) return { error: "Chỉ gộp được khách của chính bạn" };
+  } else {
+    if (!MANAGE_ROLES.includes(session.role) || !canEditClass(session, classId) || !canEditClass(session, targetId))
+      return { error: "Chỉ quản lý được gộp lớp" };
+  }
 
-  const moving = customerClassIds(classId);
   if (customerClassIds(targetId).some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
 
   db.transaction(() => {
@@ -1536,5 +1548,75 @@ export async function mergeClassIntoAction(classId: number, targetId: number): P
   revalidateClassViews(classId);
   revalidateClassViews(targetId);
   revalidatePath("/admin/lop-cua-toi");
+  return {};
+}
+
+/** Các dòng lớp giáo viên / người sửa lớp được đụng tới (giáo viên: chỉ lớp của mình). */
+async function assertOwnClasses(ids: number[]) {
+  const session = await assertSession();
+  if (!ids.length) throw new ForbiddenError("Dữ liệu không hợp lệ");
+  const rows = db
+    .prepare(`SELECT * FROM classes WHERE id IN (${ids.map(() => "?").join(",")})`)
+    .all(...ids) as ClassRow[];
+  const ok =
+    rows.length === ids.length &&
+    rows.every((r) => (session.role === "teacher" ? r.teacher_id === session.userId : canEditClass(session, r.id)));
+  if (!ok) throw new ForbiddenError("Bạn chỉ thao tác được với lớp mình phụ trách");
+  return { session, rows };
+}
+
+/**
+ * Xoá khách — thực ra là bỏ vào thùng rác: lớp kết thúc, rời lịch dạy và ẩn
+ * khỏi các trang của giáo viên, nhưng điểm danh, học phí, gói học còn nguyên.
+ * Lỡ tay thì Khôi phục ở mục "Khách đã xoá".
+ */
+export async function softDeleteCustomerAction(ids: number[]): Promise<{ error?: string }> {
+  const { session, rows } = await assertOwnClasses(ids);
+  const up = db.prepare(
+    `UPDATE classes SET deleted_prev_stage = stage, deleted_at = datetime('now'), deleted_by = ?,
+            stage = 'not_studying', status = 'ended'
+      WHERE id = ? AND deleted_at IS NULL`
+  );
+  for (const r of rows) up.run(session.userId, r.id);
+  logAudit(session, "lop_hoc", `Xoá khách ${rows[0].student_name} (${rows[0].subject}) — vào mục Khách đã xoá, khôi phục được`);
+  revalidateClassViews(rows[0].id);
+  revalidatePath("/teacher/cap-nhat");
+  revalidatePath("/teacher/hoc-vien");
+  return {};
+}
+
+/** Khôi phục khách đã xoá về đúng trạng thái trước khi xoá. */
+export async function restoreCustomerAction(ids: number[]): Promise<{ error?: string }> {
+  const { session, rows } = await assertOwnClasses(ids);
+  const up = db.prepare(
+    `UPDATE classes SET stage = ?, status = ?, start_date = ?, deleted_at = NULL, deleted_by = NULL, deleted_prev_stage = NULL
+      WHERE id = ?`
+  );
+  const today = todayISO();
+  for (const r of rows) {
+    if (!r.deleted_at) continue;
+    const info = classStage(r.deleted_prev_stage || "studying");
+    // Lớp quay lại lịch thì chạy từ buổi kế tiếp — quãng đã xoá không tính là quên điểm danh.
+    const start =
+      info.status === "active" && r.schedule_type === "fixed" && r.day_of_week >= 0 && !(r.start_date && r.start_date > today)
+        ? toISODate(nextOccurrence(r.day_of_week))
+        : r.start_date;
+    up.run(info.value, info.status, start, r.id);
+  }
+  logAudit(session, "lop_hoc", `Khôi phục khách ${rows[0].student_name} (${rows[0].subject})`);
+  revalidateClassViews(rows[0].id);
+  revalidatePath("/teacher/cap-nhat");
+  revalidatePath("/teacher/hoc-vien");
+  return {};
+}
+
+/** Bỏ khách khỏi lịch dạy (Tạm OFF): giữ nguyên mọi thứ, chọn lại Đang học là vào lịch. */
+export async function teacherPauseCustomerAction(ids: number[]): Promise<{ error?: string }> {
+  const { session, rows } = await assertOwnClasses(ids);
+  const up = db.prepare("UPDATE classes SET stage = 'paused', status = 'paused' WHERE id = ?");
+  for (const r of rows) up.run(r.id);
+  logAudit(session, "lop_hoc", `Bỏ khách ${rows[0].student_name} (${rows[0].subject}) khỏi lịch — Tạm OFF`);
+  revalidateClassViews(rows[0].id);
+  revalidatePath("/teacher/cap-nhat");
   return {};
 }
