@@ -16,6 +16,7 @@ import { Avatar, StatusChip, btn, field, inlineAction } from "@/components/ui";
 import { RatingLinkButton } from "@/components/rating-link-button";
 import { TimeSelect } from "@/components/time-select";
 import { SessionNumberField } from "@/components/session-number-field";
+import { AbsentChoice } from "@/components/absent-choice";
 
 const initialState: FormState = {};
 
@@ -84,15 +85,11 @@ export default function AttendanceRow({
               </>
             )}
             {status === "student_absent" && (
-              <label className="flex items-center gap-1.5 text-sm text-ink-700 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5">
-                <input
-                  type="checkbox"
-                  name="counts_as_used"
-                  defaultChecked={row.status === "student_absent" ? !!row.counts_as_used : true}
-                  className="w-4 h-4 rounded border-amber-300 accent-[var(--color-amber-500)]"
-                />
-                Off không phép — tính 1 buổi + công GV
-              </label>
+              <AbsentChoice
+                compact
+                idPrefix={`adm-${row.id}`}
+                defaultValue={row.status === "student_absent" ? !!row.counts_as_used : null}
+              />
             )}
             <input
               name="lesson_content"

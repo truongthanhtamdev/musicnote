@@ -1,5 +1,6 @@
 "use client";
 
+import { AbsentChoice } from "@/components/absent-choice";
 import { useActionState, useState } from "react";
 import { markAttendanceAction } from "@/actions/attendance";
 import type { FormState } from "@/actions/teachers";
@@ -81,21 +82,10 @@ export default function AttendanceForm({
         </div>
 
         {status === "student_absent" && (
-          <label className="flex items-start gap-3 mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 cursor-pointer">
-            <input
-              type="checkbox"
-              name="counts_as_used"
-              defaultChecked={existing?.status === "student_absent" ? !!existing.counts_as_used : true}
-              className="w-4.5 h-4.5 mt-0.5 rounded border-amber-300 accent-[var(--color-amber-500)]"
-            />
-            <span className="text-sm text-ink-700">
-              Off không phép — vẫn tính 1 buổi
-              <span className="block text-xs text-ink-500 mt-0.5">
-                Mặc định trừ 1 tiết của khách và <b>bạn vẫn được tính công</b> buổi này. Chỉ bỏ tick khi
-                khách có phép (đã báo nghỉ trước giờ học).
-              </span>
-            </span>
-          </label>
+          <AbsentChoice
+            idPrefix={`att-${classId}`}
+            defaultValue={existing?.status === "student_absent" ? !!existing.counts_as_used : null}
+          />
         )}
 
         {hasRescheduleInfo(status) && (

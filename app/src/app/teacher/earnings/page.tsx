@@ -7,6 +7,8 @@ import { MonthNav } from "@/components/month-nav";
 import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey, teacherSees } from "@/lib/types";
 import { IconCheckCircle, IconFilter, IconWallet } from "@/components/icons";
 import { Card, MetricCard, PageHeader, btn, field, label } from "@/components/ui";
+import PayrollConfirm from "./payroll-confirm";
+import { latestConfirmation } from "@/lib/doi-chieu";
 
 /** "T2 28/09" */
 function dayLabel(iso: string): string {
@@ -61,6 +63,8 @@ export default async function TeacherEarningsPage({
     perStudent.set(key, g);
   }
   const studentRows = [...perStudent.values()].sort((a, b) => b.amount - a.amount);
+  const period = from.slice(0, 7);
+  const noMess = rows.filter((a) => a.status === "completed" && !a.fb_checkin_confirmed).length;
 
   return (
     <div className="space-y-5">
@@ -191,6 +195,15 @@ export default async function TeacherEarningsPage({
         </Card>
       )}
 
+      <PayrollConfirm
+        period={period}
+        from={from}
+        to={to}
+        paid={rows.length}
+        noMess={noMess}
+        latest={latestConfirmation(session!.userId, period)}
+      />
+
       <Card padded={false}>
         <div className="px-5 py-3.5 border-b border-navy-100">
           <h2 className="font-semibold text-ink-900">Chi tiết các buổi đã dạy</h2>
@@ -211,7 +224,10 @@ export default async function TeacherEarningsPage({
                   <span className="font-medium text-ink-900">{a.student_name}</span>
                   {a.is_trial ? <span className="text-wood-700"> · buổi học thử</span> : null}
                   {a.status === "student_absent" ? (
-                    <span className="text-amber-700"> · HV vắng không báo — vẫn tính công</span>
+                    <span className="text-amber-700"> · HV vắng — tính buổi</span>
+                  ) : null}
+                  {a.status === "completed" && !a.fb_checkin_confirmed ? (
+                    <span className="text-coral-600"> · chưa đăng Mess</span>
                   ) : null}
                 </span>
                 <span className="text-sm font-semibold text-ink-900 tabular shrink-0">

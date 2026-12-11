@@ -406,6 +406,18 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS idx_care_logs_class ON care_logs(class_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_care_logs_staff ON care_logs(staff_id, created_at);
 
+    -- Giáo viên đối chiếu công tháng: xác nhận đúng, hoặc báo sai kèm ghi chú.
+    -- Mỗi lần bấm là một dòng; dòng mới nhất của (giáo viên, tháng) là kết quả.
+    CREATE TABLE IF NOT EXISTS payroll_confirmations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      period TEXT NOT NULL,
+      status TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_payroll_conf ON payroll_confirmations(teacher_id, period, created_at);
+
     CREATE TABLE IF NOT EXISTS missed_dismissals (
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       session_date TEXT NOT NULL,

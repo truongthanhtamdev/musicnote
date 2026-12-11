@@ -106,7 +106,12 @@ export async function markAttendanceAction(
   // "Khách không báo trước" — chỉ hỏi khi học viên vắng, vì đó là lúc duy nhất
   // buổi vừa không dạy được vừa có thể tính tiết. Trạng thái khác luôn về 0 để
   // sửa từ "HS vắng" sang trạng thái khác là hết tính.
-  const countsAsUsed = status === "student_absent" && formData.get("counts_as_used") ? 1 : 0;
+  // Học viên vắng: bắt buộc chọn tính buổi ("1") hay không ("0"); "on" là form cũ dạng ô tick.
+  const absentChoice = String(formData.get("counts_as_used") ?? "");
+  if (status === "student_absent" && !["1", "0", "on"].includes(absentChoice)) {
+    return { error: "Học viên vắng: chọn “Tính buổi” hoặc “Không tính buổi”" };
+  }
+  const countsAsUsed = status === "student_absent" && absentChoice !== "0" ? 1 : 0;
 
   if (!classId || !sessionDate || !VALID_STATUS.includes(status)) {
     return { error: "Dữ liệu điểm danh không hợp lệ" };
@@ -241,7 +246,12 @@ export async function correctAttendanceAction(
     hasRescheduleInfo(status) ? String(formData.get("rescheduled_to_time") || "").trim() : "";
   const statedSessionNumber = effectiveSessionNumber(formData);
   const statedTrial = readStatedTrial(formData);
-  const countsAsUsed = status === "student_absent" && formData.get("counts_as_used") ? 1 : 0;
+  // Học viên vắng: bắt buộc chọn tính buổi ("1") hay không ("0"); "on" là form cũ dạng ô tick.
+  const absentChoice = String(formData.get("counts_as_used") ?? "");
+  if (status === "student_absent" && !["1", "0", "on"].includes(absentChoice)) {
+    return { error: "Học viên vắng: chọn “Tính buổi” hoặc “Không tính buổi”" };
+  }
+  const countsAsUsed = status === "student_absent" && absentChoice !== "0" ? 1 : 0;
 
   if (!id || !VALID_STATUS.includes(status)) {
     return { error: "Dữ liệu không hợp lệ" };
