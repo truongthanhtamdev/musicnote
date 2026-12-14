@@ -369,6 +369,9 @@ export default async function HomePage() {
       <footer className="bg-white">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-7 flex flex-wrap items-center justify-between gap-3 text-sm text-ink-500">
           <span>© {new Date().getFullYear()} Piano Guitar Đệm Hát</span>
+          <Link href="/chinh-sach-bao-mat" className="hover:text-ink-700">
+            Chính sách bảo mật
+          </Link>
           <Link href="/login" className="font-semibold text-wood-600 hover:text-wood-700">
             Đăng nhập hệ thống
           </Link>

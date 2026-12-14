@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -8,6 +8,7 @@ import { AnalyticsPageView } from "@/components/analytics";
 import { OaiPixel } from "@/components/oai-pixel";
 import { MetaPixel } from "@/components/meta-pixel";
 import { UI_PREFS_SCRIPT } from "@/lib/ui-prefs";
+import { PwaRegister } from "@/components/pwa-register";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -41,6 +42,12 @@ export const metadata: Metadata = {
   // Google xác minh bằng tệp trong public/, Bing thì nhận cả tệp lẫn thẻ này.
   // Khai cả hai để lần xác minh nào hỏng thì còn đường kia.
   verification: { other: { "msvalidate.01": "492642B0FA42F9A2FD0643DBD97707FD" } },
+  // Cài thành app trên iPhone ("Thêm vào MH chính"): mở toàn màn hình, tên ngắn.
+  appleWebApp: { capable: true, title: "Piano Guitar Đệm Hát", statusBarStyle: "black-translucent" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#142d4b",
 };
 
 export default function RootLayout({
@@ -58,6 +65,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-ivory-50 text-ink-900">
         <script id="ui-prefs" dangerouslySetInnerHTML={{ __html: UI_PREFS_SCRIPT }} />
         {children}
+        <PwaRegister />
         {GA_MEASUREMENT_ID && (
           <>
             {/* Thẻ nội tuyến chạy ngay lúc trình duyệt đọc HTML, nên window.gtag
