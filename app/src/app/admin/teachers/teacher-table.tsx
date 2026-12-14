@@ -6,6 +6,7 @@ import { deleteTeacherAction, type FormState } from "@/actions/teachers";
 import { foldVietnamese, formatVND } from "@/lib/format";
 import { IconSearch, IconTeacher } from "@/components/icons";
 import { Avatar, EmptyState, StatusChip, TableShell, Th, field } from "@/components/ui";
+import StarPicker from "./star-picker";
 
 export interface TeacherLine {
   id: number;
@@ -19,6 +20,8 @@ export interface TeacherLine {
   active: boolean;
   /** Điểm quản lý chấm 1–5; null là chưa chấm. */
   score: number | null;
+  /** Điểm hệ thống tự tính (tham khảo): chốt lớp mới + giữ lớp cũ. */
+  auto: { score: number | null; conv: number | null; trials: number; keep: number | null } | null;
 }
 
 /**
@@ -82,6 +85,7 @@ export default function TeacherTable({
         <TableShell stackOnMobile>
           <thead>
             <tr>
+              {isAdmin && <Th>Chấm điểm</Th>}
               <Th>Giáo viên</Th>
               <Th>Email</Th>
               <Th>SĐT</Th>
@@ -96,6 +100,19 @@ export default function TeacherTable({
           <tbody className="divide-y divide-navy-100">
             {rows.map((t) => (
               <tr key={t.id} className="hover:bg-ivory-50">
+                {isAdmin && (
+                  <td className="px-4 py-3">
+                    <StarPicker teacherId={t.id} score={t.score} name={t.name} />
+                    <span
+                      className="block text-[10px] text-ink-400 whitespace-nowrap"
+                      title="Hệ thống tự chấm từ % chốt lớp mới (khách học thử với GV này rồi đóng tiền) và % giữ lớp cũ — để tham khảo"
+                    >
+                      Hệ thống: {t.auto?.score ? `${t.auto.score}★` : "chưa đủ dữ liệu"}
+                      {t.auto?.conv != null ? ` · chốt ${t.auto.conv}%` : ""}
+                      {t.auto?.keep != null ? ` · giữ ${t.auto.keep}%` : ""}
+                    </span>
+                  </td>
+                )}
                 <td className="px-4 py-3">
                   <Link
                     href={`/admin/teachers/${t.id}`}
@@ -103,15 +120,7 @@ export default function TeacherTable({
                     className="flex items-center gap-2.5 font-medium text-ink-900 hover:text-wood-700 max-w-[190px]"
                   >
                     <Avatar name={t.name} className="w-8 h-8 text-[11px] shrink-0" />
-                    <span className="min-w-0">
-                      {t.name}
-                      <span
-                        className={`block text-[11px] font-normal ${t.score ? "text-amber-500" : "text-ink-400"}`}
-                        title="Điểm ưu tiên xếp lớp — chấm ở trang chi tiết giáo viên"
-                      >
-                        {t.score ? "★".repeat(t.score) + "☆".repeat(5 - t.score) : "Chưa chấm điểm"}
-                      </span>
-                    </span>
+                    {t.name}
                   </Link>
                 </td>
                 <td className="px-4 py-3 text-ink-600">

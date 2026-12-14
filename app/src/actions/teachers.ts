@@ -338,3 +338,21 @@ export async function setTeacherScoreAction(
   revalidatePath("/admin/lien-he-giao-vien");
   return {};
 }
+
+/** Chấm nhanh điểm giáo viên ngay trên bảng Giáo viên (chỉ đổi số sao). */
+export async function setTeacherStarsAction(teacherId: number, score: number | null): Promise<{ error?: string }> {
+  const session = await assertRole(MANAGE_ROLES);
+  const value = score == null ? null : Math.round(score);
+  if (value != null && (value < 1 || value > 5)) return { error: "Điểm từ 1 đến 5 sao" };
+  const t = db.prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher'").get(teacherId) as
+    | { name: string }
+    | undefined;
+  if (!t) return { error: "Không tìm thấy giáo viên" };
+  db.prepare("UPDATE users SET teacher_score = ? WHERE id = ?").run(value, teacherId);
+  logAudit(session, "tai_khoan", `Chấm điểm giáo viên ${t.name}: ${value ?? "bỏ chấm"} sao`);
+  revalidatePath("/admin/teachers");
+  revalidatePath(`/admin/teachers/${teacherId}`);
+  revalidatePath("/admin/assign");
+  revalidatePath("/admin/lien-he-giao-vien");
+  return {};
+}

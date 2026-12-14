@@ -6,6 +6,7 @@ import { IconTeacher } from "@/components/icons";
 import { btn, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import NewTeacherForm from "./new-teacher-form";
 import TeacherTable, { type TeacherLine } from "./teacher-table";
+import { teacherScores } from "@/lib/teacher-score";
 
 export default async function TeachersPage() {
   // Trang lớp học: nhân viên đặt hẹn không vào, chỉ Quản lý trở lên.
@@ -17,6 +18,7 @@ export default async function TeachersPage() {
   // Giáo viên đã nghỉ mà bị "xoá hẳn" thì không hiện nữa (lịch sử vẫn giữ).
   const teachers = listTeachers(true).filter((t) => !t.archived_at);
   const activeClasses = listClasses({ status: "active" });
+  const auto = teacherScores(teachers);
   const lines: TeacherLine[] = teachers.map((t) => ({
     id: t.id,
     name: t.name,
@@ -31,6 +33,10 @@ export default async function TeachersPage() {
     payPerSession: isAdmin ? t.pay_per_session : null,
     active: !!t.active,
     score: t.teacher_score ?? null,
+    auto: (() => {
+      const x = auto.get(t.id);
+      return x ? { score: x.autoScore, conv: x.convRate, trials: x.trials, keep: x.keepRate } : null;
+    })(),
   }));
 
   return (

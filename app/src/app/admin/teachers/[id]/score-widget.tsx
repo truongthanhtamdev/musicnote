@@ -19,7 +19,16 @@ export default function ScoreWidget({
   score: number | null;
   note: string | null;
   zaloGroupUrl: string | null;
-  stats: { rating: number | null; ratingCount: number; active: number; keepRate: number | null };
+  stats: {
+    rating: number | null;
+    ratingCount: number;
+    active: number;
+    keepRate: number | null;
+    convRate: number | null;
+    trials: number;
+    converted: number;
+    autoScore: number | null;
+  };
 }) {
   const [value, setValue] = useState<number | null>(score);
   const [hover, setHover] = useState(0);
@@ -72,6 +81,12 @@ export default function ScoreWidget({
         </div>
       </div>
 
+      <p className="text-xs text-ink-500">
+        Hệ thống tự chấm (tham khảo):{" "}
+        <b className="text-amber-500">{stats.autoScore ? "★".repeat(stats.autoScore) + "☆".repeat(5 - stats.autoScore) : "chưa đủ dữ liệu"}</b>{" "}
+        — chốt lớp mới {stats.convRate != null ? `${stats.convRate}% (${stats.converted}/${stats.trials} khách học thử)` : `chưa đủ (${stats.trials} khách học thử)`}
+        , giữ lớp cũ {stats.keepRate != null ? `${stats.keepRate}%` : "chưa đủ"}.
+      </p>
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-ivory-50 border border-ivory-200 py-2">
           <p className="text-lg font-bold text-ink-900 tabular">{stats.rating ?? "–"}</p>
@@ -115,8 +130,8 @@ export default function ScoreWidget({
         </div>
       </div>
       <p className="text-[11px] text-ink-400">
-        Thứ tự gợi ý xếp lớp: điểm quản lý chấm → điểm khách chấm → tỉ lệ giữ chân khách → ai ít lớp hơn. Chưa chấm tính
-        như 3 sao.
+        Thứ tự gợi ý xếp lớp hiện theo: điểm quản lý chấm → điểm khách chấm → tỉ lệ giữ chân khách → ai ít lớp hơn. Chưa
+        chấm tính như 3 sao. Điểm hệ thống (chốt lớp mới + giữ lớp cũ) đang để tham khảo, sau này sẽ thay điểm chấm tay.
       </p>
     </div>
   );
