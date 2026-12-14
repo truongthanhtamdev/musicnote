@@ -24,7 +24,8 @@ export default async function TeacherContactPage() {
       zalo: t.zalo_group_url ?? null,
       subjects: parseSubjects(t.subjects),
       english: parseLanguages(t.languages).includes("en"),
-      score: scores.get(t.id)!,
+      // Không gửi điểm / ghi chú đánh giá xuống trang: giáo vụ chỉ thấy thứ tự đề xuất.
+      active: scores.get(t.id)?.active ?? 0,
       classes: listClassesForTeacher(t.id).filter((c) => c.status === "active" && !c.deleted_at),
       busy: listBusySlots(t.id),
     }));
@@ -34,7 +35,7 @@ export default async function TeacherContactPage() {
     <div className="space-y-5">
       <PageHeader
         title="Liên hệ giáo viên"
-        subtitle="Giáo viên xếp theo điểm ưu tiên (quản lý chấm → khách chấm → giữ chân khách). Lọc theo môn, xem giờ trống, rồi bấm nhóm Zalo để hỏi giáo viên nhận lớp."
+        subtitle="Hệ thống đề xuất giáo viên theo thứ tự từ trên xuống — liên hệ người ở trên trước. Lọc theo môn, xem giờ trống, rồi bấm nhóm Zalo để hỏi giáo viên nhận lớp."
       />
       <TeacherDirectory teachers={list} subjects={subjects} />
     </div>

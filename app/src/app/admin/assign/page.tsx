@@ -84,8 +84,9 @@ export default async function AssignPage() {
                 isTeacherAvailable(t.id, c.day_of_week, c.start_time, c.duration_minutes, c.id),
               speaksLanguage: teacherSpeaksLanguage(t, c.language),
               teachesSubject: teacherTeachesSubject(t, c.subject),
-              score: scores.get(t.id)?.score ?? null,
-              rating: scores.get(t.id)?.rating ?? null,
+              // Điểm chỉ chủ trung tâm thấy; người khác chỉ thấy thứ tự đề xuất.
+              score: session?.role === "admin" ? (scores.get(t.id)?.score ?? null) : null,
+              rating: session?.role === "admin" ? (scores.get(t.id)?.rating ?? null) : null,
               zalo: t.zalo_group_url ?? null,
             }));
             // Không một giáo viên nào khai dạy môn này thì gần như chắc chắn

@@ -317,6 +317,9 @@ export async function setTeacherScoreAction(
   data: { score: number | null; note: string; zaloGroupUrl: string }
 ): Promise<{ error?: string }> {
   const session = await assertRole(MANAGE_ROLES);
+  // Điểm chấm và ghi chú đánh giá: chỉ chủ trung tâm (admin). Quản lý khác chỉ
+  // sửa được link nhóm Zalo.
+  const canScore = session.role === "admin";
   const score = data.score == null ? null : Math.round(data.score);
   if (score != null && (score < 1 || score > 5)) return { error: "Điểm từ 1 đến 5 sao" };
   const raw = data.zaloGroupUrl.trim().slice(0, 300);
@@ -325,13 +328,17 @@ export async function setTeacherScoreAction(
     | { name: string }
     | undefined;
   if (!t) return { error: "Không tìm thấy giáo viên" };
-  db.prepare("UPDATE users SET teacher_score = ?, score_note = ?, zalo_group_url = ? WHERE id = ?").run(
-    score,
-    data.note.trim().slice(0, 300) || null,
-    url,
-    teacherId
-  );
-  logAudit(session, "tai_khoan", `Chấm điểm giáo viên ${t.name}: ${score ?? "bỏ chấm"} sao`);
+  if (canScore) {
+    db.prepare("UPDATE users SET teacher_score = ?, score_note = ?, zalo_group_url = ? WHERE id = ?").run(
+      score,
+      data.note.trim().slice(0, 300) || null,
+      url,
+      teacherId
+    );
+    logAudit(session, "tai_khoan", `Chấm điểm giáo viên ${t.name}: ${score ?? "bỏ chấm"} sao`);
+  } else {
+    db.prepare("UPDATE users SET zalo_group_url = ? WHERE id = ?").run(url, teacherId);
+  }
   revalidatePath("/admin/teachers");
   revalidatePath(`/admin/teachers/${teacherId}`);
   revalidatePath("/admin/assign");
@@ -341,7 +348,8 @@ export async function setTeacherScoreAction(
 
 /** Chấm nhanh điểm giáo viên ngay trên bảng Giáo viên (chỉ đổi số sao). */
 export async function setTeacherStarsAction(teacherId: number, score: number | null): Promise<{ error?: string }> {
-  const session = await assertRole(MANAGE_ROLES);
+  // Chỉ chủ trung tâm chấm điểm giáo viên.
+  const session = await assertRole(["admin"]);
   const value = score == null ? null : Math.round(score);
   if (value != null && (value < 1 || value > 5)) return { error: "Điểm từ 1 đến 5 sao" };
   const t = db.prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher'").get(teacherId) as

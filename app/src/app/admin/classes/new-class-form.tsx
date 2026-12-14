@@ -281,7 +281,7 @@ export default function NewClassForm({
                   <option value="">Chưa xếp giáo viên</option>
                   {teachers.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {`${t.name}${t.teacher_score ? ` ${"★".repeat(t.teacher_score)}` : ""}`}
+                      {t.name}
                     </option>
                   ))}
                 </select>

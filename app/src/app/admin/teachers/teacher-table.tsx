@@ -34,9 +34,12 @@ export interface TeacherLine {
 export default function TeacherTable({
   teachers,
   isAdmin,
+  canScore = false,
 }: {
   teachers: TeacherLine[];
   isAdmin: boolean;
+  /** Chỉ chủ trung tâm thấy và chấm điểm giáo viên. */
+  canScore?: boolean;
 }) {
   const [q, setQ] = useState("");
 
@@ -85,7 +88,7 @@ export default function TeacherTable({
         <TableShell stackOnMobile>
           <thead>
             <tr>
-              {isAdmin && <Th>Chấm điểm</Th>}
+              {canScore && <Th>Chấm điểm</Th>}
               <Th>Giáo viên</Th>
               <Th>Email</Th>
               <Th>SĐT</Th>
@@ -100,7 +103,7 @@ export default function TeacherTable({
           <tbody className="divide-y divide-navy-100">
             {rows.map((t) => (
               <tr key={t.id} className="hover:bg-ivory-50">
-                {isAdmin && (
+                {canScore && (
                   <td className="px-4 py-3">
                     <StarPicker teacherId={t.id} score={t.score} name={t.name} />
                     <span

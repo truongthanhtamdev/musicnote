@@ -18,7 +18,9 @@ export default async function TeachersPage() {
   // Giáo viên đã nghỉ mà bị "xoá hẳn" thì không hiện nữa (lịch sử vẫn giữ).
   const teachers = listTeachers(true).filter((t) => !t.archived_at);
   const activeClasses = listClasses({ status: "active" });
-  const auto = teacherScores(teachers);
+  // Điểm giáo viên chỉ chủ trung tâm thấy — không gửi xuống trang của người khác.
+  const canScore = session?.role === "admin";
+  const auto = canScore ? teacherScores(teachers) : new Map();
   const lines: TeacherLine[] = teachers.map((t) => ({
     id: t.id,
     name: t.name,
@@ -32,8 +34,9 @@ export default async function TeachersPage() {
     classCount: activeClasses.filter((c) => c.teacher_id === t.id).length,
     payPerSession: isAdmin ? t.pay_per_session : null,
     active: !!t.active,
-    score: t.teacher_score ?? null,
+    score: canScore ? (t.teacher_score ?? null) : null,
     auto: (() => {
+      if (!canScore) return null;
       const x = auto.get(t.id);
       return x ? { score: x.autoScore, conv: x.convRate, trials: x.trials, keep: x.keepRate } : null;
     })(),
@@ -63,7 +66,7 @@ export default async function TeachersPage() {
             description="Thêm giáo viên đầu tiên ở biểu mẫu bên dưới."
           />
         ) : (
-          <TeacherTable teachers={lines} isAdmin={isAdmin} />
+          <TeacherTable teachers={lines} isAdmin={isAdmin} canScore={canScore} />
         )}
       </Card>
 

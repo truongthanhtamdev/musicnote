@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { BusySlotRow, ClassRow } from "@/lib/types";
-import type { TeacherScore } from "@/lib/teacher-score";
 import { TeacherScheduleGrid } from "@/components/teacher-schedule-grid";
 import { ContactLinks } from "@/components/contact-links";
 
@@ -14,7 +13,8 @@ export interface DirectoryTeacher {
   zalo: string | null;
   subjects: string[];
   english: boolean;
-  score: TeacherScore;
+  /** Số khách đang dạy. */
+  active: number;
   classes: ClassRow[];
   busy: BusySlotRow[];
 }
@@ -52,7 +52,7 @@ export default function TeacherDirectory({ teachers, subjects }: { teachers: Dir
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                   i === 0 ? "bg-wood-500 text-white" : "bg-ivory-100 text-ink-600"
                 }`}
-                title="Thứ tự ưu tiên"
+                title="Thứ tự đề xuất"
               >
                 {i + 1}
               </span>
@@ -61,25 +61,15 @@ export default function TeacherDirectory({ teachers, subjects }: { teachers: Dir
                   {t.name}
                   {i === 0 && (
                     <span className="ml-2 rounded-md bg-wood-500 px-1.5 py-0.5 text-[10px] font-bold text-white align-middle">
-                      Ưu tiên #1
+                      Đề xuất liên hệ trước
                     </span>
                   )}
                 </p>
-                <p className="text-sm">
-                  <span className="text-amber-500">
-                    {t.score.score ? "★".repeat(t.score.score) + "☆".repeat(5 - t.score.score) : "☆☆☆☆☆"}
-                  </span>
-                  <span className="ml-2 text-xs text-ink-500">
-                    {t.score.score ? "" : "chưa chấm · "}
-                    {t.score.rating != null ? `KH chấm ${t.score.rating}★ (${t.score.ratingCount})` : "chưa có KH chấm"}
-                    {t.score.keepRate != null ? ` · giữ chân ${t.score.keepRate}%` : ""} · {t.score.active} khách đang dạy
-                  </span>
-                </p>
+                <p className="text-xs text-ink-500">{t.active} khách đang dạy</p>
                 <p className="text-xs text-ink-600 mt-0.5">
                   {t.subjects.length ? t.subjects.join(", ") : "Chưa khai môn"}
                   {t.english ? " · dạy được tiếng Anh" : ""}
                 </p>
-                {t.score.note && <p className="text-xs text-ink-500 mt-0.5 italic">“{t.score.note}”</p>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {t.zalo ? (
