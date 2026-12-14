@@ -279,7 +279,8 @@ export function TeacherScheduleGrid({
   teacherId: number;
   classes: ClassRow[];
   busySlots: BusySlotRow[];
-  mode: "admin" | "self";
+  /** "view": chỉ xem (giáo vụ xem giờ trống để hẹn khách), không bấm sửa được gì. */
+  mode: "admin" | "self" | "view";
 }) {
   const [isPending, startTransition] = useTransition();
   const active = classes.filter((c) => c.status === "active");
@@ -313,7 +314,7 @@ export function TeacherScheduleGrid({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3.5 h-3.5 rounded bg-mint-50 border border-mint-100" />
-          Rảnh — {mode === "self" ? "bấm để đánh dấu bận" : "bấm để thêm lớp mới"}
+          Rảnh{mode === "view" ? " — hẹn khách vào giờ này được" : ` — ${mode === "self" ? "bấm để đánh dấu bận" : "bấm để thêm lớp mới"}`}
         </span>
       </div>
 
@@ -368,7 +369,7 @@ export function TeacherScheduleGrid({
                       const label = (cls: ClassRow) => {
                         const week = DAY_ORDER.filter((x) => daysOf.get(customerOf(cls))?.includes(x));
                         const guardian =
-                          mode === "admin" && cls.guardian_name && cls.guardian_name !== cls.student_name
+                          mode !== "self" && cls.guardian_name && cls.guardian_name !== cls.student_name
                             ? cls.guardian_name
                             : null;
                         return (
@@ -417,7 +418,11 @@ export function TeacherScheduleGrid({
                               <span className="text-[10px] font-semibold text-amber-700 px-1">⚠ Trùng giờ</span>
                             )}
                             {cell.classes.map((cls) =>
-                              mode === "admin" ? (
+                              mode === "view" ? (
+                                <div key={cls.id} {...hoverProps(cls)} className={`${box} ${clash ? "" : "h-full"} ${lit(cls)} cursor-default`}>
+                                  {label(cls)}
+                                </div>
+                              ) : mode === "admin" ? (
                                 <Link
                                   key={cls.id}
                                   href={`/admin/classes/${cls.id}`}
@@ -467,7 +472,9 @@ export function TeacherScheduleGrid({
 
                     return (
                       <td key={d} className="p-0.5 relative border-l border-navy-100">
-                        {mode === "admin" ? (
+                        {mode === "view" ? (
+                          <div className="w-full h-9 sm:h-7 rounded-md bg-mint-50 border border-mint-100" title={`${DAY_LABELS[d]} ${time} — rảnh`} />
+                        ) : mode === "admin" ? (
                           <QuickAddCell teacherId={teacherId} dayOfWeek={d} startTime={time} />
                         ) : (
                           <button

@@ -14,7 +14,8 @@ export default async function TeachersPage() {
   // Quản lý được tạo tài khoản giáo viên và xem mức lương/buổi — chỉ sổ
   // doanh thu là của riêng chủ trung tâm.
   const isAdmin = session?.role === "admin" || session?.role === "manager";
-  const teachers = listTeachers(true);
+  // Giáo viên đã nghỉ mà bị "xoá hẳn" thì không hiện nữa (lịch sử vẫn giữ).
+  const teachers = listTeachers(true).filter((t) => !t.archived_at);
   const activeClasses = listClasses({ status: "active" });
   const lines: TeacherLine[] = teachers.map((t) => ({
     id: t.id,
@@ -29,6 +30,7 @@ export default async function TeachersPage() {
     classCount: activeClasses.filter((c) => c.teacher_id === t.id).length,
     payPerSession: isAdmin ? t.pay_per_session : null,
     active: !!t.active,
+    score: t.teacher_score ?? null,
   }));
 
   return (

@@ -10,6 +10,9 @@ interface TeacherOption {
   available: boolean;
   speaksLanguage: boolean;
   teachesSubject: boolean;
+  score: number | null;
+  rating: number | null;
+  zalo: string | null;
 }
 
 export default function AssignRow({
@@ -27,7 +30,7 @@ export default function AssignRow({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {teachers.map((t) => {
+      {teachers.map((t, i) => {
         const fits = t.available && t.speaksLanguage && t.teachesSubject;
         // Gộp lý do thành một dòng: tách nhiều mẩu thì trên điện thoại mỗi
         // mẩu tự xuống hàng thành cột hẹp, nhìn rất rối.
@@ -50,7 +53,18 @@ export default function AssignRow({
           >
             {fits && <IconCheckCircle className="w-4 h-4 shrink-0" />}
             <span>
+              {i === 0 && fits && (
+                <span className="mr-1 rounded-md bg-wood-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Gợi ý #1</span>
+              )}
               {t.name}
+              <span className="ml-1 text-xs text-amber-500" title="Điểm quản lý chấm">
+                {t.score ? `★${t.score}` : ""}
+              </span>
+              {t.rating != null && (
+                <span className="ml-1 text-[11px] text-ink-400" title="Điểm khách chấm trung bình">
+                  · KH {t.rating}★
+                </span>
+              )}
               {fits && <span className="text-xs font-normal"> · rảnh giờ này</span>}
               {reasons.length > 0 && (
                 <span

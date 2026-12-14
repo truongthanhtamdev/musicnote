@@ -31,6 +31,8 @@ import {
   Th,
 } from "@/components/ui";
 import EditTeacherForm from "./edit-teacher-form";
+import ScoreWidget from "./score-widget";
+import { teacherScores } from "@/lib/teacher-score";
 import ToggleActiveButton from "./toggle-active-button";
 import ResetPasswordButton from "@/components/reset-password-button";
 
@@ -146,6 +148,18 @@ export default async function TeacherDetailPage({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
+        {isAdmin && (
+          <Card padded={false} className="lg:col-span-2">
+            <CardHeader title="⭐ Chấm điểm & liên hệ" />
+            <ScoreWidget
+              teacherId={teacher.id}
+              score={teacher.teacher_score ?? null}
+              note={teacher.score_note ?? null}
+              zaloGroupUrl={teacher.zalo_group_url ?? null}
+              stats={teacherScores([teacher]).get(teacher.id)!}
+            />
+          </Card>
+        )}
         <Card padded={false}>
           <CardHeader title="Thông tin giáo viên" />
           <div className="p-5">

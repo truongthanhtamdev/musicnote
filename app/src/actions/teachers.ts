@@ -148,8 +148,14 @@ export async function deleteTeacherAction(
     .prepare("SELECT COUNT(*) as c FROM attendance WHERE teacher_id = ?")
     .get(teacherId) as { c: number };
   if (attended > 0 && !teacher.active) {
+    // Đã nghỉ mà vẫn muốn xoá: ẩn hẳn khỏi mọi danh sách, nhưng giữ tài khoản
+    // (đã khoá) để buổi đã dạy và bảng lương cũ còn tên người dạy.
+    db.prepare("UPDATE users SET archived_at = datetime('now') WHERE id = ?").run(teacherId);
+    logAudit(session, "tai_khoan", `Xoá hẳn giáo viên đã nghỉ ${teacher.name} (giữ ${attended} buổi dạy trong lịch sử)`);
+    revalidatePath("/admin/teachers");
     return {
-      error: `${teacher.name} đã nghỉ và đã ẩn khỏi danh sách. Không xoá hẳn được vì còn ${attended} buổi dạy trong lịch sử và bảng lương cũ.`,
+      success: true,
+      notice: `Đã xoá ${teacher.name} khỏi danh sách. ${attended} buổi đã dạy vẫn giữ trong lịch sử và bảng lương cũ.`,
     };
   }
   if (attended > 0) {
@@ -303,4 +309,32 @@ function countAdmins(): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND active = 1").get() as {
     c: number;
   }).c;
+}
+
+/** Quản lý chấm điểm giáo viên (1–5 sao) + ghi chú + link nhóm Zalo. */
+export async function setTeacherScoreAction(
+  teacherId: number,
+  data: { score: number | null; note: string; zaloGroupUrl: string }
+): Promise<{ error?: string }> {
+  const session = await assertRole(MANAGE_ROLES);
+  const score = data.score == null ? null : Math.round(data.score);
+  if (score != null && (score < 1 || score > 5)) return { error: "Điểm từ 1 đến 5 sao" };
+  const raw = data.zaloGroupUrl.trim().slice(0, 300);
+  const url = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
+  const t = db.prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher'").get(teacherId) as
+    | { name: string }
+    | undefined;
+  if (!t) return { error: "Không tìm thấy giáo viên" };
+  db.prepare("UPDATE users SET teacher_score = ?, score_note = ?, zalo_group_url = ? WHERE id = ?").run(
+    score,
+    data.note.trim().slice(0, 300) || null,
+    url,
+    teacherId
+  );
+  logAudit(session, "tai_khoan", `Chấm điểm giáo viên ${t.name}: ${score ?? "bỏ chấm"} sao`);
+  revalidatePath("/admin/teachers");
+  revalidatePath(`/admin/teachers/${teacherId}`);
+  revalidatePath("/admin/assign");
+  revalidatePath("/admin/lien-he-giao-vien");
+  return {};
 }

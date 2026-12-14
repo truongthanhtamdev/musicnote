@@ -17,6 +17,8 @@ export interface TeacherLine {
   classCount: number;
   payPerSession: number | null;
   active: boolean;
+  /** Điểm quản lý chấm 1–5; null là chưa chấm. */
+  score: number | null;
 }
 
 /**
@@ -101,7 +103,15 @@ export default function TeacherTable({
                     className="flex items-center gap-2.5 font-medium text-ink-900 hover:text-wood-700 max-w-[190px]"
                   >
                     <Avatar name={t.name} className="w-8 h-8 text-[11px] shrink-0" />
-                    {t.name}
+                    <span className="min-w-0">
+                      {t.name}
+                      <span
+                        className={`block text-[11px] font-normal ${t.score ? "text-amber-500" : "text-ink-400"}`}
+                        title="Điểm ưu tiên xếp lớp — chấm ở trang chi tiết giáo viên"
+                      >
+                        {t.score ? "★".repeat(t.score) + "☆".repeat(5 - t.score) : "Chưa chấm điểm"}
+                      </span>
+                    </span>
                   </Link>
                 </td>
                 <td className="px-4 py-3 text-ink-600">

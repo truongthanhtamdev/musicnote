@@ -575,6 +575,14 @@ function migrate() {
   ensureColumn("classes", "deleted_at", "TEXT");
   ensureColumn("classes", "deleted_by", "INTEGER");
   ensureColumn("classes", "deleted_prev_stage", "TEXT");
+  // Chấm điểm giáo viên (quản lý chấm 1–5 sao) để hệ thống ưu tiên gợi ý xếp
+  // lớp; link nhóm Zalo của giáo viên để giáo vụ chủ động liên hệ sắp lớp.
+  ensureColumn("users", "teacher_score", "INTEGER");
+  ensureColumn("users", "score_note", "TEXT");
+  ensureColumn("users", "zalo_group_url", "TEXT");
+  // Giáo viên đã nghỉ mà "xoá hẳn": ẩn khỏi mọi danh sách, nhưng buổi đã dạy
+  // và bảng lương cũ vẫn còn (không xoá dòng tài khoản).
+  ensureColumn("users", "archived_at", "TEXT");
   ensureColumn("packages", "bonus_sessions", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("packages", "course_count", "INTEGER NOT NULL DEFAULT 1");
   backfillClassStages();

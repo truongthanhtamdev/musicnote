@@ -71,6 +71,13 @@ export interface UserRow {
   telegram_staff_chat_id?: string | null;
   /** Lương chấm công văn phòng: tiền mỗi giờ (NULL = mặc định theo vai trò). */
   office_hourly_rate?: number | null;
+  /** Điểm quản lý chấm cho giáo viên (1–5); null là chưa chấm. */
+  teacher_score?: number | null;
+  score_note?: string | null;
+  /** Link nhóm Zalo trung tâm ↔ giáo viên, để giáo vụ liên hệ sắp lớp. */
+  zalo_group_url?: string | null;
+  /** Giáo viên đã nghỉ và bị xoá khỏi danh sách (vẫn giữ lịch sử). */
+  archived_at?: string | null;
   /** Số giờ tính cho một lần chấm công (NULL = mặc định 4). */
   office_hours_per_checkin?: number | null;
   /** Lương một ca chấm công (đồng); NULL = tiền mỗi giờ × số giờ. */

@@ -5,6 +5,7 @@ import { ADMIN_AREA_ROLES, MANAGE_ROLES, formatClassSchedule, type ClassRow } fr
 import { db } from "@/lib/db";
 import { getUserById } from "@/lib/auth";
 import { listTeachers } from "@/lib/queries";
+import { comparePriority, teacherScores } from "@/lib/teacher-score";
 import { localFromSqlUtc } from "@/lib/format";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import NewClassForm from "../classes/new-class-form";
@@ -30,7 +31,10 @@ export default async function CreateClassPage({
 }) {
   const session = await requireRole(ADMIN_AREA_ROLES);
   const sp = await searchParams;
-  const teachers = listTeachers(false);
+  // Giáo viên điểm ưu tiên cao lên đầu ô chọn giáo viên.
+  const all = listTeachers(false).filter((t) => !t.archived_at);
+  const scores = teacherScores(all);
+  const teachers = [...all].sort((a, b) => comparePriority(scores.get(a.id), scores.get(b.id)));
   const prefill = trialPrefill(sp.trial);
   // Được cấp quyền sửa lớp thì bấm vào lớp để sửa, lớp chưa có giáo viên
   // thì giao luôn — khỏi phải nhờ Quản lý.

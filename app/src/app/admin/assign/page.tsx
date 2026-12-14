@@ -21,6 +21,7 @@ import {
   btn,
 } from "@/components/ui";
 import AssignRow from "./assign-row";
+import { comparePriority, teacherScores } from "@/lib/teacher-score";
 import DeleteClassButton from "../classes/delete-class-button";
 import ToLeadButton from "./to-lead-button";
 
@@ -48,6 +49,7 @@ export default async function AssignPage() {
   const dateLabel = (d: string) =>
     `${d === today ? "Hôm nay · " : d === tomorrow ? "Ngày mai · " : ""}${DAY_LABELS[new Date(`${d}T00:00:00`).getDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
   const teachers = listTeachers(false);
+  const scores = teacherScores(teachers);
 
   return (
     <div className="space-y-5">
@@ -82,16 +84,23 @@ export default async function AssignPage() {
                 isTeacherAvailable(t.id, c.day_of_week, c.start_time, c.duration_minutes, c.id),
               speaksLanguage: teacherSpeaksLanguage(t, c.language),
               teachesSubject: teacherTeachesSubject(t, c.subject),
+              score: scores.get(t.id)?.score ?? null,
+              rating: scores.get(t.id)?.rating ?? null,
+              zalo: t.zalo_group_url ?? null,
             }));
             // Không một giáo viên nào khai dạy môn này thì gần như chắc chắn
             // tên môn bị gõ sai, chứ trung tâm không nhận lớp môn không ai dạy.
             // Không nói ra thì người xem chỉ thấy cả danh sách đỏ lòm "chưa
             // dạy ..." mà không hiểu vì sao.
             const nobodyTeaches = options.length > 0 && options.every((o) => !o.teachesSubject);
+            // Hợp lớp (rảnh + đúng môn + đúng ngôn ngữ) lên trước, trong đó ai
+            // điểm cao hơn (quản lý chấm → khách chấm → giữ chân khách) lên trước.
             options.sort(
               (a, b) =>
                 Number(b.available && b.speaksLanguage && b.teachesSubject) -
                   Number(a.available && a.speaksLanguage && a.teachesSubject) ||
+                Number(b.teachesSubject) - Number(a.teachesSubject) ||
+                comparePriority(scores.get(a.id), scores.get(b.id)) ||
                 Number(b.available) - Number(a.available)
             );
             return (
