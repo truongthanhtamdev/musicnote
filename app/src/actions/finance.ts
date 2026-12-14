@@ -371,11 +371,12 @@ function applyPackageOnPayment(classId: number, sessions: number, bonus: number,
       )
       .get(packageId, paymentId);
     if (paidBefore) {
+      // Khóa mới xếp hàng: học hết khóa đang học thì đếm lại từ buổi 1.
       db.prepare(
-        `UPDATE packages SET total_sessions = total_sessions + ?, bonus_sessions = bonus_sessions + ?,
+        `UPDATE packages SET next_sessions = next_sessions + ?, next_bonus = next_bonus + ?,
                              course_count = course_count + 1 WHERE id = ?`
       ).run(sessions, bonus, packageId);
-      action = `gia hạn thêm ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""}`;
+      action = `đăng ký khóa mới ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""} (hết khóa đang học thì đếm lại từ buổi 1)`;
     } else {
       db.prepare("UPDATE packages SET total_sessions = ?, bonus_sessions = ? WHERE id = ?").run(sessions, bonus, packageId);
       action = `đăng ký gói ${sessions} tiết${bonus ? ` + ${bonus} tặng` : ""}`;

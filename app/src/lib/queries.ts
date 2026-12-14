@@ -312,6 +312,43 @@ export interface PackageProgress {
    * the one package.
    */
   sharedWith: { id: number; day_of_week: number; start_time: string; student_name: string; teacher_label: string | null }[];
+  /** Khóa kế tiếp đã đăng ký (gồm buổi tặng), chờ học hết khóa này; 0 là chưa đăng ký. */
+  queued: number;
+}
+
+/**
+ * Học hết khóa đang học mà khách đã đăng ký sẵn khóa kế tiếp: chuyển sang khóa
+ * mới, đếm lại từ buổi 1. Mốc tính là lúc ghi buổi cuối của khóa cũ, nên các
+ * buổi điểm danh sau đó (kể cả đã ghi trước khi hàm này chạy) thuộc khóa mới.
+ */
+function rollOverPackage(packageId: number, total: number, override: number | null, setAt: string | null) {
+  const need = total - (override ?? 0);
+  const last = db
+    .prepare(
+      `SELECT a.created_at FROM attendance a JOIN classes c ON c.id = a.class_id
+        JOIN packages p ON p.id = c.package_id
+       WHERE c.package_id = ? AND (a.status = 'completed' OR a.counts_as_used = 1) AND a.is_trial = 0
+         AND a.session_date >= p.started_at AND (? IS NULL OR a.created_at > ?)
+       ORDER BY a.created_at, a.id LIMIT 1 OFFSET ?`
+    )
+    .get(packageId, setAt, setAt, Math.max(0, need - 1)) as { created_at: string } | undefined;
+  const at = last?.created_at ?? setAt ?? new Date().toISOString().slice(0, 19).replace("T", " ");
+  const pkg = db.prepare("SELECT override_history FROM packages WHERE id = ?").get(packageId) as {
+    override_history: string | null;
+  };
+  let history: { value: number; at: string }[] = [];
+  try {
+    history = JSON.parse(pkg.override_history || "[]");
+  } catch {
+    history = [];
+  }
+  if (override != null && setAt) history.push({ value: override, at: setAt });
+  // Không có mốc nào trước đó: buổi của khóa cũ đánh số 1..total như bình thường.
+  if (override == null || !setAt) history.push({ value: 0, at: "0000-00-00 00:00:00" });
+  db.prepare(
+    `UPDATE packages SET total_sessions = next_sessions, bonus_sessions = next_bonus, next_sessions = 0, next_bonus = 0,
+            used_override = 0, used_override_set_at = ?, override_history = ? WHERE id = ?`
+  ).run(at, JSON.stringify(history), packageId);
 }
 
 export function getPackage(id: number): PackageRow | undefined {
@@ -346,6 +383,8 @@ export function getPackageProgressBatch(packageIds: number[]): Map<number, Packa
     .prepare(
       `SELECT p.id as packageId, p.total_sessions as registered, p.bonus_sessions as bonus,
               p.course_count as courseCount, p.started_at as startedAt, p.used_override as usedOverride,
+              p.used_override_set_at as setAt, p.next_sessions + p.next_bonus as queued,
+              p.override_history as history,
         (SELECT COUNT(*) FROM attendance a JOIN classes c ON c.id = a.class_id
          WHERE c.package_id = p.id AND (a.status = 'completed' OR a.counts_as_used = 1) AND a.is_trial = 0
            AND a.session_date >= p.started_at
@@ -359,11 +398,21 @@ export function getPackageProgressBatch(packageIds: number[]): Map<number, Packa
     courseCount: number;
     startedAt: string;
     usedOverride: number | null;
+    setAt: string | null;
+    queued: number;
+    history: string | null;
     computedUsed: number;
   }[];
   for (const r of rows) {
     const used = r.usedOverride != null ? r.usedOverride + r.computedUsed : r.computedUsed;
     const total = r.registered + r.bonus;
+    if (r.queued > 0 && total > 0 && used >= total) {
+      // Học hết khóa này, đã có khóa kế tiếp: chuyển khóa rồi tính lại gói này.
+      rollOverPackage(r.packageId, total, r.usedOverride, r.setAt);
+      const again = getPackageProgressBatch([r.packageId]).get(r.packageId);
+      if (again) map.set(r.packageId, again);
+      continue;
+    }
     map.set(r.packageId, {
       packageId: r.packageId,
       total,
@@ -373,8 +422,10 @@ export function getPackageProgressBatch(packageIds: number[]): Map<number, Packa
       used,
       remaining: Math.max(0, total - used),
       startedAt: r.startedAt,
-      isManuallyAdjusted: r.usedOverride != null,
+      // Mốc 0 do tự chuyển khóa không phải "chỉnh tay" — bấm tự tính lại sẽ cộng dồn cả khóa cũ.
+      isManuallyAdjusted: r.usedOverride != null && !(r.history && r.usedOverride === 0),
       sharedWith: [],
+      queued: r.queued,
     });
   }
   return map;
@@ -428,7 +479,8 @@ export function listPackagesNearingCompletion(threshold = 3): (ClassWithTeacher 
       const progress = cls.package_id ? progressByPackage.get(cls.package_id) : undefined;
       return progress ? { ...cls, ...progress } : null;
     })
-    .filter((row): row is ClassWithTeacher & PackageProgress => !!row && row.remaining <= threshold)
+    // Đã đăng ký sẵn khóa mới thì không còn là "sắp hết buổi".
+    .filter((row): row is ClassWithTeacher & PackageProgress => !!row && row.remaining <= threshold && !row.queued)
     .sort((a, b) => a.remaining - b.remaining);
 }
 
@@ -620,6 +672,23 @@ export function sessionNumberMap(classIds: number[]): Map<number, number> {
       counted.forEach((r, i) => out.set(r.id, i + 1));
       continue;
     }
+    // Gói đã chuyển khóa: mỗi khóa đánh số từ mốc của nó (khóa mới từ buổi 1).
+    const marks = [...(pools.history.get(pool) ?? []), base].sort((a, b) => a.at.localeCompare(b.at));
+    if (marks.length > 1) {
+      const first = marks[0];
+      const head = counted.filter((r) => r.created_at <= first.at);
+      head.forEach((r, i) => {
+        const n = first.value - (head.length - 1 - i);
+        if (n > 0) out.set(r.id, n);
+      });
+      marks.forEach((m, k) => {
+        const next = marks[k + 1];
+        counted
+          .filter((r) => r.created_at > m.at && (!next || r.created_at <= next.at))
+          .forEach((r, i) => out.set(r.id, m.value + i + 1));
+      });
+      continue;
+    }
     const before = counted.filter((r) => r.created_at <= base.at);
     const after = counted.filter((r) => r.created_at > base.at);
     // The last session recorded before the correction is the number typed in;
@@ -726,15 +795,33 @@ export function findTwinCheckin(
  * Gom các lớp cùng nhóm đếm buổi (cùng gói, hoặc cùng người khách nếu không
  * theo gói) với các lớp được hỏi, kèm mốc "đã học tới buổi mấy" của từng nhóm.
  */
+/** Chuyển khóa (nếu đã học hết khóa và có khóa mới) trước khi đánh số buổi. */
+function settleRollovers(classIds: number[]) {
+  if (!classIds.length) return;
+  const ids = (
+    db
+      .prepare(
+        `SELECT DISTINCT p.id FROM classes c JOIN packages p ON p.id = c.package_id
+          WHERE c.id IN (${classIds.map(() => "?").join(",")}) AND p.next_sessions + p.next_bonus > 0`
+      )
+      .all(...classIds) as { id: number }[]
+  ).map((r) => r.id);
+  if (ids.length) getPackageProgressBatch(ids);
+}
+
 function sessionPools(classIds: number[]): {
   classPool: Map<number, string>;
   baseline: Map<string, { value: number; at: string }>;
+  /** Mốc của các khóa trước (gói đã chuyển khóa), cũ nhất trước. */
+  history: Map<string, { value: number; at: string }[]>;
 } {
+  settleRollovers(classIds);
   const all = db
     .prepare(
       `SELECT c.id, c.package_id, c.student_user_id, c.student_name,
               c.used_override, c.used_override_set_at,
-              p.used_override AS pkg_override, p.used_override_set_at AS pkg_override_at
+              p.used_override AS pkg_override, p.used_override_set_at AS pkg_override_at,
+              p.override_history AS pkg_history
        FROM classes c LEFT JOIN packages p ON p.id = c.package_id`
     )
     .all() as {
@@ -746,16 +833,25 @@ function sessionPools(classIds: number[]): {
     used_override_set_at: string | null;
     pkg_override: number | null;
     pkg_override_at: string | null;
+    pkg_history: string | null;
   }[];
   const keyOf = new Map(all.map((c) => [c.id, sessionPoolKey(c)]));
   const wanted = new Set(classIds.map((id) => keyOf.get(id)).filter(Boolean) as string[]);
 
   const classPool = new Map<number, string>();
   const baseline = new Map<string, { value: number; at: string }>();
+  const history = new Map<string, { value: number; at: string }[]>();
   for (const c of all) {
     const key = keyOf.get(c.id)!;
     if (!wanted.has(key)) continue;
     classPool.set(c.id, key);
+    if (c.package_id && c.pkg_history && !history.has(key)) {
+      try {
+        history.set(key, JSON.parse(c.pkg_history));
+      } catch {
+        /* dữ liệu hỏng thì bỏ qua, đánh số như chưa chuyển khóa */
+      }
+    }
     const value = c.package_id ? c.pkg_override : c.used_override;
     const at = c.package_id ? c.pkg_override_at : c.used_override_set_at;
     if (value == null || !at) continue;
@@ -763,7 +859,7 @@ function sessionPools(classIds: number[]): {
     const prev = baseline.get(key);
     if (!prev || at > prev.at) baseline.set(key, { value, at });
   }
-  return { classPool, baseline };
+  return { classPool, baseline, history };
 }
 
 /**
@@ -2528,7 +2624,7 @@ export interface CoordinatorClass {
   /** Tên tài khoản khác đang dùng số này (nếu có). */
   existingAccountName: string | null;
   /** Gói đang học: đã học / tổng / còn lại. null khi lớp chưa gắn gói. */
-  pkg: { used: number; total: number; remaining: number } | null;
+  pkg: { used: number; total: number; remaining: number; queued: number } | null;
   /** Nhật ký chăm sóc gần nhất, mới nhất trước. */
   careLogs: { id: number; kind: string; result: string | null; note: string | null; sessionNo: number; date: string; staff: string | null }[];
   /** Số buổi khách đã học: buổi điểm danh, hoặc số buổi của gói nếu lớn hơn (gói nhập tay buổi cũ). */
@@ -2744,7 +2840,7 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
 
     const pid = pkgOfGroup.get(key);
     const p = pid != null ? progress.get(pid) : undefined;
-    g.pkg = p ? { used: p.used, total: p.total, remaining: p.remaining } : null;
+    g.pkg = p ? { used: p.used, total: p.total, remaining: p.remaining, queued: p.queued } : null;
 
     g.careLogs.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const lastCheckin = g.careLogs.find((l) => l.kind === "checkin" && l.result !== CARE_UNREACHED);
@@ -2759,7 +2855,7 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
     const todos: CareTodo[] = [];
     if (g.group === "trial_done") todos.push("close");
     if (g.group === "studying" && !g.paid) todos.push("collect");
-    if (g.group === "studying" && g.pkg && g.pkg.remaining <= RENEW_AT_REMAINING && !g.renewalReminded)
+    if (g.group === "studying" && g.pkg && g.pkg.remaining <= RENEW_AT_REMAINING && !g.pkg.queued && !g.renewalReminded)
       todos.push("renew");
     if (g.group === "studying" && g.paid && g.sinceCheckin >= CARE_CHECKIN_DUE) todos.push("checkin");
     if (g.group === "trial_upcoming" && g.nextDate && (g.nextDate === today || g.nextDate === tomorrow))

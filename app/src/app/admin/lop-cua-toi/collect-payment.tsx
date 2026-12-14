@@ -178,7 +178,7 @@ export default function CollectPayment({
             {course > 0 && (
               <p className="text-[11px] text-ink-500">
                 {paidAmount > 0
-                  ? `Khách đã từng đóng tiền nên sẽ cộng thêm ${course} tiết${course === 50 ? " + 5 tặng" : ""} vào gói (giữ số buổi đã học).`
+                  ? `Khách đã từng đóng tiền nên đây là khóa mới ${course} tiết${course === 50 ? " + 5 tặng" : ""}: học hết khóa đang học thì tự đếm lại từ buổi 1.`
                   : `Gói của khách thành ${course} tiết${course === 50 ? " + 5 tặng" : ""}, lớp chuyển sang “Đang học”.`}
               </p>
             )}

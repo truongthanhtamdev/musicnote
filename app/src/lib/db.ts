@@ -585,6 +585,13 @@ function migrate() {
   ensureColumn("users", "archived_at", "TEXT");
   ensureColumn("packages", "bonus_sessions", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("packages", "course_count", "INTEGER NOT NULL DEFAULT 1");
+  // Khóa kế tiếp khách đã đăng ký khi đang học dở khóa này: học hết khóa đang
+  // học thì tự chuyển sang khóa mới và đếm lại từ buổi 1.
+  ensureColumn("packages", "next_sessions", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("packages", "next_bonus", "INTEGER NOT NULL DEFAULT 0");
+  // Các mốc "đã học tới buổi mấy" trước đó (JSON [{value, at}]) — để buổi của
+  // khóa cũ vẫn giữ đúng số buổi sau khi chuyển khóa.
+  ensureColumn("packages", "override_history", "TEXT");
   backfillClassStages();
   seedDefaultSettings();
   ensureStudentRoleSupported();

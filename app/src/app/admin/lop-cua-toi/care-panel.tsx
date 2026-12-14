@@ -43,7 +43,7 @@ export default function CarePanel({ row, staffName }: { row: CoordinatorClass; s
 
   const { pkg, sinceCheckin, careLogs } = row;
   const lastCheckin = careLogs.find((l) => l.kind === "checkin");
-  const renewSoon = !!pkg && pkg.remaining <= RENEW_AT_REMAINING;
+  const renewSoon = !!pkg && pkg.remaining <= RENEW_AT_REMAINING && !pkg.queued;
   const parent = row.guardian && row.guardian !== row.name ? row.guardian : null;
   const teacher = row.teacherName ? `thầy/cô ${row.teacherName}` : "giáo viên";
   const me = staffName.split(" ").pop() || "em";
@@ -88,6 +88,11 @@ export default function CarePanel({ row, staffName }: { row: CoordinatorClass; s
           </span>
         )}
       </div>
+      {pkg && pkg.queued > 0 && (
+        <p className="text-[11px] font-semibold text-mint-700">
+          ✓ Đã đăng ký khóa mới {pkg.queued} buổi — hết khóa này tự đếm lại từ buổi 1
+        </p>
+      )}
       {pkg && (
         <div className="h-1.5 rounded-full bg-ivory-200 overflow-hidden">
           <div

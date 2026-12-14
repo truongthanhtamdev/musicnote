@@ -775,8 +775,10 @@ export async function addPackageSessionsAction(
 
   let paymentId: number | null = null;
   db.transaction(() => {
+    // Khóa mới xếp hàng sau khóa đang học: học hết khóa này thì tự chuyển sang
+    // khóa mới và đếm lại từ buổi 1 (không cộng dồn kiểu 18/40).
     db.prepare(
-      `UPDATE packages SET total_sessions = total_sessions + ?, bonus_sessions = bonus_sessions + ?,
+      `UPDATE packages SET next_sessions = next_sessions + ?, next_bonus = next_bonus + ?,
                            course_count = course_count + 1 WHERE id = ?`
     ).run(add, addBonus, cls.package_id);
     if (amount > 0) {
@@ -793,11 +795,10 @@ export async function addPackageSessionsAction(
     billError = saveBillPhoto(paymentId, bill);
   }
 
-  const newTotal = pkg.total_sessions + add;
   logAudit(
     session,
     "hoc_phi",
-    `Gia hạn ${cls.student_name} (${cls.subject}): thêm ${add} buổi${addBonus ? ` + ${addBonus} tặng` : ""} → gói ${newTotal} buổi${
+    `Gia hạn ${cls.student_name} (${cls.subject}): đăng ký khóa mới ${add} buổi${addBonus ? ` + ${addBonus} tặng` : ""} (học hết khóa đang học thì đếm lại từ buổi 1)${
       amount > 0 ? `, thu ${formatVND(amount)} ngày ${paidAt}` : ""
     }`
   );

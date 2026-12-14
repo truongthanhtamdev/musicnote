@@ -55,7 +55,6 @@ export default function AddSessionsForm({
 
   const addN = Number(add) || 0;
   const bonusN = Number(bonus) || 0;
-  const newTotal = total + addN + bonusN;
 
   if (!open) {
     return (
@@ -67,7 +66,7 @@ export default function AddSessionsForm({
         >
           ➕ Gia hạn: đăng ký thêm buổi
         </button>
-        {state.success && <span className="text-sm text-mint-700">✓ Đã cộng thêm buổi vào gói.</span>}
+        {state.success && <span className="text-sm text-mint-700">✓ Đã đăng ký khóa mới.</span>}
       </div>
     );
   }
@@ -75,7 +74,7 @@ export default function AddSessionsForm({
   return (
     <form key={formKey} action={formAction} className="rounded-xl border border-mint-200 bg-mint-50/50 p-3 space-y-2.5">
       <input type="hidden" name="class_id" value={classId} />
-      <p className="text-sm font-semibold text-ink-900">➕ Khách đăng ký thêm buổi (giữ nguyên số buổi đã học)</p>
+      <p className="text-sm font-semibold text-ink-900">➕ Khách đăng ký khóa mới (học hết khóa này thì đếm lại từ buổi 1)</p>
       <div className="grid grid-cols-2 gap-2.5">
         <div>
           <label className="block text-xs text-ink-500 mb-1" htmlFor="as-add">
@@ -131,8 +130,8 @@ export default function AddSessionsForm({
         {addN > 0 && (
           <>
             {" "}
-            → sau khi lưu: <b className="tabular text-mint-700">{used}/{newTotal}</b> buổi, còn{" "}
-            <b className="tabular text-mint-700">{Math.max(0, newTotal - used)}</b> buổi
+            → khóa mới <b className="tabular text-mint-700">{addN + bonusN}</b> buổi: học tiếp tới buổi{" "}
+            <b className="tabular">{total}</b> của khóa này, rồi <b className="text-mint-700">đếm lại từ buổi 1</b>
           </>
         )}
       </p>

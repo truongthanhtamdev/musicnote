@@ -90,6 +90,11 @@ export default function PackageWidget({
               Còn {progress.remaining} tiết
             </span>
           </div>
+          {progress.queued > 0 && (
+            <p className="mb-1 text-xs font-semibold text-mint-700">
+              ✓ Đã đăng ký khóa mới {progress.queued} buổi — học hết {progress.total} buổi khóa này thì tự đếm lại từ buổi 1.
+            </p>
+          )}
           <div className="h-2 rounded-full bg-ivory-200 overflow-hidden">
             <div
               className={`h-full rounded-full ${
