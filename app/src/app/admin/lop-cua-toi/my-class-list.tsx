@@ -246,9 +246,13 @@ export default function MyClassList({
                 />
                 {r.subject}
                 {r.schedule && <span className="tabular">· {r.schedule}</span>}
-                <span className="text-ink-400">
-                  · {r.teacherName ? `GV ${r.teacherName}` : "Chưa xếp GV"}
-                </span>
+                {r.teacherName ? (
+                  <span className="text-ink-400">· GV {r.teacherName}</span>
+                ) : (
+                  <Link href="/admin/lien-he-giao-vien" className="font-semibold text-coral-600 hover:underline">
+                    · Chưa xếp GV — sắp ngay →
+                  </Link>
+                )}
               </p>
 
               <GroupNameCopy

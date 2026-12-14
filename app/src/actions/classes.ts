@@ -832,6 +832,42 @@ export async function linkStudentAccountAction(classId: number, studentUserId: n
 
 export async function assignTeacherAction(classId: number, teacherId: number | null) {
   await assertClassEditor(classId);
+  applyTeacherAssignment(classId, teacherId);
+}
+
+/**
+ * Giáo vụ tự sắp giáo viên cho lớp do chính mình tạo (đang chờ giáo viên):
+ * giao cho mọi buổi trong tuần của khách đó còn chưa có giáo viên.
+ */
+export async function coordinatorAssignTeacherAction(classIds: number[], teacherId: number): Promise<{ error?: string }> {
+  const session = await assertSession();
+  const t = db.prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher' AND active = 1").get(teacherId) as
+    | { name: string }
+    | undefined;
+  if (!t) return { error: "Giáo viên không còn hoạt động" };
+  const rows = classIds.map((id) => getClass(id)).filter((c) => !!c).map((c) => c!);
+  if (!rows.length) return { error: "Không tìm thấy lớp" };
+  for (const c of rows) {
+    if (c.coordinator_id !== session.userId && !canEditClass(session, c.id))
+      return { error: "Bạn chỉ sắp giáo viên cho lớp do chính mình tạo" };
+    const cur = c.teacher_id
+      ? (db.prepare("SELECT active, role FROM users WHERE id = ?").get(c.teacher_id) as { active: number; role: string } | undefined)
+      : undefined;
+    if (cur && cur.active && cur.role === "teacher") return { error: "Lớp này đã có giáo viên — nhờ quản lý đổi nếu cần" };
+  }
+  for (const c of rows) {
+    if (!isTeacherAvailable(teacherId, c.day_of_week, c.start_time, c.duration_minutes, c.id) && c.schedule_type === "fixed")
+      return { error: `${t.name} đã bận ${formatClassSchedule(c)} — chọn giáo viên khác hoặc nhờ quản lý` };
+  }
+  for (const c of rows) applyTeacherAssignment(c.id, teacherId);
+  logAudit(session, "lop_hoc", `Giáo vụ sắp ${t.name} dạy ${rows[0].student_name} (${rows.map((c) => formatClassSchedule(c)).join(", ")})`);
+  revalidatePath("/admin/lien-he-giao-vien");
+  revalidatePath("/admin/lop-cua-toi");
+  revalidatePath("/admin/tao-lop");
+  return {};
+}
+
+function applyTeacherAssignment(classId: number, teacherId: number | null) {
   // Only a class that had no teacher yet counts as "được giao lớp mới" — a
   // straight swap to a different teacher on an ongoing class is a routine
   // reassignment, not a new assignment, and shouldn't notify or re-arm the
