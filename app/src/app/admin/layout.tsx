@@ -7,7 +7,6 @@ import {
   countPendingRescheduleRequests,
   countPaymentFollowUps,
 } from "@/lib/queries";
-import { countDueLeads } from "@/lib/leads";
 import { telegramEnabled } from "@/lib/telegram";
 import {
   IconBell,
@@ -47,7 +46,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const canManage = MANAGE_ROLES.includes(session.role);
 
   const newTrialRequests = countNewTrialRequests();
-  const dueLeads = countDueLeads();
   const pendingReschedules = countPendingRescheduleRequests();
   const paymentFollowUps = countPaymentFollowUps();
 
@@ -69,12 +67,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           },
         ]
       : []),
-    {
-      href: "/admin/tiem-nang",
-      label: "Khách tiềm năng",
-      icon: <IconUsers className={ICON} />,
-      badge: dueLeads || undefined,
-    },
     {
       href: "/admin/trial-requests",
       label: "Đăng ký học thử",
@@ -204,7 +196,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     "/admin/attendance": "Điểm danh",
     "/admin/cham-khach": "Chăm khách",
     "/admin/trial-requests": "Học thử",
-    "/admin/tiem-nang": "Tiềm năng",
     "/admin/cham-cong": "Chấm công",
     "/admin/lop-cua-toi": "Lớp của tôi",
     "/admin/tao-lop": "Tạo lớp",
