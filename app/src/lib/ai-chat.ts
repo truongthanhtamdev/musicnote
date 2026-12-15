@@ -21,6 +21,9 @@ export const AI_KNOWLEDGE_KEY = "ai_chat_knowledge";
 const MODEL = process.env.AI_CHAT_MODEL || "claude-opus-5-5";
 
 export function aiChatEnabled(): boolean {
+  // Trung tâm tạm tắt trợ lý AI trên trang chủ (khách liên hệ qua Messenger /
+  // Zalo như cũ). Muốn bật lại: thêm AI_CHAT_ENABLED=1 vào .env.local.
+  if (process.env.AI_CHAT_ENABLED !== "1") return false;
   return !!process.env.ANTHROPIC_API_KEY || process.env.AI_CHAT_MOCK === "1";
 }
 

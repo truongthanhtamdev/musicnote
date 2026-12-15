@@ -82,11 +82,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       badge: newTrialRequests || undefined,
     },
     {
-      href: "/admin/ai-chat",
-      label: "Chat AI tư vấn",
-      icon: <IconBell className={ICON} />,
-    },
-    {
       href: "/admin/cham-khach",
       label: "Chăm khách đóng phí",
       icon: <IconWallet className={ICON} />,
@@ -196,7 +191,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
   const visibleLinks = canManage
     ? // Quản lý tạo lớp ngay ở trang Lớp học; thưởng của mọi người xem ở "Thưởng giáo vụ".
-      links.filter((l) => !["/admin/tao-lop", "/admin/thu-nhap", "/admin/lop-cua-toi"].includes(l.href))
+      // Clip học viên là nhiệm vụ của giáo vụ (3 clip/tuần) — bỏ khỏi menu quản lý.
+      links.filter((l) => !["/admin/tao-lop", "/admin/thu-nhap", "/admin/lop-cua-toi", "/admin/clip"].includes(l.href))
     : links.filter((l) => COORDINATOR_PAGES.includes(l.href));
 
   // Thanh menu dưới cùng trên điện thoại: mấy trang dùng hằng ngày, nhãn ngắn
