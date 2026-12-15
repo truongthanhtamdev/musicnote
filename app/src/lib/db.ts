@@ -418,6 +418,20 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS idx_payroll_conf ON payroll_confirmations(teacher_id, period, created_at);
 
+    -- Báo cáo tuần giáo vụ tự điền: tình hình từng khách chưa chốt + kết quả,
+    -- khó khăn, kế hoạch. Mỗi người mỗi tuần một bản (sửa lại thì ghi đè).
+    CREATE TABLE IF NOT EXISTS weekly_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      week_start TEXT NOT NULL,
+      summary TEXT,
+      problems TEXT,
+      plan TEXT,
+      items TEXT NOT NULL DEFAULT '[]',
+      submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (staff_id, week_start)
+    );
+
     CREATE TABLE IF NOT EXISTS missed_dismissals (
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
       session_date TEXT NOT NULL,

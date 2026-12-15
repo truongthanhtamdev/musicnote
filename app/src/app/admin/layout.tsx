@@ -104,6 +104,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/ratings", label: "Khách đánh giá", icon: <IconStar className={ICON} /> },
     { href: "/admin/clip", label: "Clip học viên", icon: <IconVideo className={ICON} /> },
     { href: "/admin/thi-dua", label: "Bảng thi đua", icon: <IconStar className={ICON} /> },
+    { href: "/admin/bao-cao-tuan", label: "Báo cáo tuần", icon: <IconChart className={ICON} /> },
     { href: "/admin/doi-chieu", label: "Đối chiếu điểm danh", icon: <IconCalendarCheck className={ICON} /> },
     { href: "/admin/lien-he-giao-vien", label: "Sắp lớp & liên hệ GV", icon: <IconTeacher className={ICON} /> },
     { href: "/admin/lop-cua-toi", label: "Lớp của tôi", icon: <IconClasses className={ICON} /> },
@@ -189,6 +190,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     "/admin/thi-dua",
     "/admin/clip",
     "/admin/doi-chieu",
+    "/admin/bao-cao-tuan",
     "/admin/lien-he-giao-vien",
     "/account/telegram",
   ];
