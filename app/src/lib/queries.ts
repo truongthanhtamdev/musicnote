@@ -2598,6 +2598,8 @@ export interface CoordinatorClass {
   channel: string | null;
   /** Link nhóm Messenger / Zalo của lớp; null là chưa gắn. */
   groupUrl: string | null;
+  /** Link Facebook cá nhân của khách (nhắn riêng); null là chưa có. */
+  facebookUrl: string | null;
   /** Khách đang ở nước nào. */
   country: string | null;
   /** Buổi học thử đã dạy gần nhất. */
@@ -2773,6 +2775,7 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
           ? `${c.customer_channel}${c.customer_channel_note ? ` · ${c.customer_channel_note}` : ""}`
           : null,
         groupUrl: null,
+        facebookUrl: null,
         country: null,
         trialDate: null,
         nextDate: null,
@@ -2808,6 +2811,7 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
     g.guardian ||= c.guardian_name;
     g.teacherName ||= c.teacher_name;
     g.groupUrl ||= c.messenger_url ?? null;
+    g.facebookUrl ||= c.facebook_url ?? null;
     g.country ||= c.country ?? null;
     if (c.created_at < g.createdAt) g.createdAt = c.created_at;
     if (a?.trial_date && (!g.trialDate || a.trial_date > g.trialDate)) g.trialDate = a.trial_date;

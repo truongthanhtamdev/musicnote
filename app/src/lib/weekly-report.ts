@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { getSetting, listCoordinatorClasses, notifyUser, setSetting, type CoordinatorClass } from "./queries";
-import { addDays, localFromSqlUtc, now, startOfWeekMonday, toISODate, todayISO } from "./format";
+import { addDays, localFromSqlUtc, normalizeFacebookUrl, now, startOfWeekMonday, toISODate, todayISO } from "./format";
 import { CARE_TODO_TEXT } from "./care";
 
 /**
@@ -29,11 +29,20 @@ export function statusOf(r: CoordinatorClass): CustomerStatus {
   return "lost";
 }
 
+/** Chỉ nhận link http(s) — link nhập tay có thể là chữ bất kỳ. */
+function httpUrl(url: string | null | undefined): string | null {
+  const v = url?.trim();
+  return v && /^https?:\/\//i.test(v) ? v : null;
+}
+
 export interface PendingCustomer {
   classId: number;
   name: string;
   guardian: string | null;
   subject: string;
+  /** Link nhóm Messenger/Zalo của lớp và link cá nhân của khách, để bấm nhắn ngay. */
+  groupUrl: string | null;
+  personalUrl: string | null;
   status: CustomerStatus;
   /** Ngày đặt hẹn (giờ VN). */
   booked: string;
@@ -113,6 +122,8 @@ export function buildWeeklyReport(monday: string, onlyStaffId?: number): WeeklyR
           name: r.name,
           guardian: r.guardian,
           subject: r.subject,
+          groupUrl: httpUrl(r.groupUrl),
+          personalUrl: r.facebookUrl ? httpUrl(normalizeFacebookUrl(r.facebookUrl)) : null,
           status: st,
           booked: bookedDate,
           trialDate: r.trialDate,

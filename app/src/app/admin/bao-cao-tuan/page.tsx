@@ -202,6 +202,26 @@ export default async function WeeklyReportPage({ searchParams }: { searchParams:
                         {p.guardian && p.guardian !== p.name && <span className="text-ink-500"> · PH {p.guardian}</span>}
                       </span>
                       <span className="text-xs text-ink-500">{p.subject}</span>
+                      {p.groupUrl && (
+                        <a
+                          href={p.groupUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                        >
+                          💬 Nhóm
+                        </a>
+                      )}
+                      {p.personalUrl && (
+                        <a
+                          href={p.personalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-full bg-wood-50 px-2 py-0.5 text-[11px] font-semibold text-wood-700 ring-1 ring-wood-200 hover:bg-wood-100"
+                        >
+                          👤 Cá nhân
+                        </a>
+                      )}
                       <span className={`text-xs font-semibold ${p.days >= 7 ? "text-coral-600" : "text-ink-500"}`}>
                         {p.trialDate ? `học thử ${dm(p.trialDate)}` : `đặt hẹn ${dm(p.booked)}`} · {p.days} ngày
                       </span>
