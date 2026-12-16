@@ -24,8 +24,8 @@ export const GUIDE_SYNTAX: { mark: string; meaning: string }[] = [
 export const DEFAULT_GUIDE = `# I. QUY TRÌNH NHẬN LỚP & CẬP NHẬT LỊCH
 ## Sơ đồ luồng công việc
 => Giáo vụ | Đẩy lớp mới lên W/A | Thông báo cho giáo viên nhận lớp
-=> GV | Dạy buổi học thử (Buổi 0) | Sau buổi học thử chủ động chốt lịch học cố định với khách
-=> Giáo vụ | Chưa chốt được lịch? → tư vấn thêm | Liên hệ khách hỏi khung giờ, khóa học, học phí; GV báo giờ trống; hẹn ngày liên hệ lại. Chưa có lịch thì để lớp "Linh động". Khách chốt → GV nhập lịch · giờ GV không hợp → đổi GV · khách không học → gỡ lịch (XONG)
+=> GV | Dạy buổi học thử (Buổi 0) | Chủ động đề xuất / chốt lịch học cố định, báo giáo vụ kết quả buổi học thử
+=> Giáo vụ | Nhắn phụ huynh tư vấn (luôn làm) | Có lịch hay chưa đều phải nhắn: hỏi cảm nhận buổi học thử, tư vấn khóa học, học phí; có lịch thì xác nhận, chưa thì tìm khung giờ (để lớp "Linh động"). Khách chốt → GV nhập lịch · giờ GV không hợp → đổi GV · khách không học → gỡ lịch (XONG)
 => GV | Nhập lịch học lên W/A + group học | Lịch trên web và trong group phải giống nhau
 => TTS / Giáo vụ | Check bill → đổi tên lớp | Cập nhật thông tin khóa học trên W/A + group học, ghim lại trên group
 => GV | Dạy & điểm danh mỗi buổi | Điểm danh trong ngày học, trước 24h00 — buổi học trên W/A và group phải khớp nhau
@@ -36,7 +36,7 @@ export const DEFAULT_GUIDE = `# I. QUY TRÌNH NHẬN LỚP & CẬP NHẬT LỊCH
 ## Các bước chi tiết
 1. Lớp mới được đẩy lên **W/A** (web pianoguitardemhat.com) và giáo vụ sẽ thông báo cho giáo viên nhận lớp.
 2. GV **chủ động chốt lịch học cố định** sau buổi học thử.
-! **Chưa chốt được lịch?** GV báo giáo vụ → giáo vụ **tư vấn thêm** (khung giờ, khóa học, học phí), hẹn ngày liên hệ lại. Trong lúc chờ để lớp **"Linh động"** trên W/A. Khách chốt thì GV nhập lịch (bước 3); giờ GV không hợp thì **đổi giáo viên**; khách không học thì **gỡ lịch (XONG)**.
+! Sau buổi học thử, **có lịch hay chưa giáo vụ vẫn phải nhắn phụ huynh tư vấn**: hỏi cảm nhận, tư vấn khóa học, học phí; có lịch thì xác nhận, chưa có thì tìm khung giờ và hẹn ngày liên hệ lại (để lớp **"Linh động"** trên W/A). Khách chốt thì GV nhập lịch (bước 3); giờ GV không hợp thì **đổi giáo viên**; khách không học thì **gỡ lịch (XONG)**.
 3. GV nhập lịch học trên **W/A + trong group học**.
 4. TTS / Giáo vụ: sau khi check bill thì **đổi tên lớp học** và cập nhật thông tin khóa học trên W/A + group học (**ghim lại** thông tin trên group).
 5. Trong quá trình học, nếu lịch học thay đổi thì GV **chủ động cập nhật lại** trên W/A + group học (ghim lại thông tin mới nhất).
