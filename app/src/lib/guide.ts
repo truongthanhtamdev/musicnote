@@ -95,13 +95,24 @@ Tên group: **MS/MR [Tên khách] - [Nước] (+giờ lệch) - GV [Tên GV]**. 
 - **2K20 - 1K55** = Khóa 1, 2 mỗi khóa 20 buổi, khóa 3 (khóa đang học) 55 buổi
 > 2K20 - 1K55 USA: CN - T5 lúc 20H VN: T2 - T6 lúc 8H
 
-# III. LƯU Ý
-1. Điểm danh **Reply** trên tin điểm danh buổi trước đó.
-2. **Sửa (FIX)** điểm danh phải Reply trên chính tin nhắn bị sai.
-3. Lớp OFF **cũng phải điểm danh OFF** theo quy định.
-4. Điểm danh chậm tối đa **4 tiết/tháng** (chậm nhất trong **48h** tiếp theo).
-5. Để ý **khóa đăng ký** của học viên để điểm danh cho chính xác.
-6. Báo OFF gấp vì lý do cá nhân phải báo ngay cho giáo vụ.
+# III. QUY ĐỊNH PHẠT
+## Trường hợp quên lịch dạy
+- **Lần 1:** bị tính trừ **500.000 VNĐ/lần/tiết**.
+- **Từ lần thứ 2:** bị tính trừ **500.000 VNĐ/lần/tiết** + cân nhắc **thu hồi tất cả các lớp** và **chấm dứt hợp đồng**.
+! Quên lớp **2–3 lần trong 1 tháng** → cân nhắc **ngừng hợp tác**.
+
+## Trường hợp quên điểm danh trong ngày
+! Tính theo **mỗi tháng (kể cả lớp OFF)**.
+1 tháng được phép quên điểm danh trong ngày **4 tiết** (phải điểm danh bổ sung trong **48h** tiếp theo).
+
+# IV. QUY ĐỊNH CHUNG & LƯU Ý
+1. **Không được đi trễ** — vào lớp đúng giờ đã chốt với học viên.
+2. Điểm danh **Reply** trên tin điểm danh buổi trước đó.
+3. **Sửa (FIX)** điểm danh phải Reply trên chính tin nhắn bị sai.
+4. Lớp OFF **cũng phải điểm danh OFF** theo quy định.
+5. Điểm danh chậm tối đa **4 tiết/tháng** (chậm nhất trong **48h** tiếp theo).
+6. Để ý **khóa đăng ký** của học viên để điểm danh cho chính xác.
+7. Báo OFF gấp vì lý do cá nhân phải báo ngay cho giáo vụ.
 `;
 
 export interface Guide {
