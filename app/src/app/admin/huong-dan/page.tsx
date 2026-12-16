@@ -18,7 +18,7 @@ export default async function AdminGuidePage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Hướng dẫn & quy định giáo viên"
+        title="Hướng dẫn điểm danh & quy định giáo viên"
         subtitle={
           canManage ? (
             <>

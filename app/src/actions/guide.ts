@@ -27,7 +27,7 @@ export async function saveGuideAction(
       id: number;
     }[];
     for (const t of teachers) {
-      notifyUser(t.id, `📘 Hướng dẫn & quy định vừa được cập nhật${note ? `: ${note}` : ""}. Thầy cô vào mục "Hướng dẫn" để đọc lại nhé.`);
+      notifyUser(t.id, `📘 Hướng dẫn & quy định vừa được cập nhật${note ? `: ${note}` : ""}. Thầy cô vào mục "Hướng dẫn điểm danh & quy định" (menu ☰) để đọc lại nhé.`);
       notified++;
     }
   }

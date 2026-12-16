@@ -15,7 +15,7 @@ export default function TeacherGuidePage() {
   return (
     <div className="space-y-5 max-w-3xl">
       <PageHeader
-        title="Hướng dẫn & quy định"
+        title="Hướng dẫn điểm danh & quy định"
         subtitle={
           <>
             Quy trình nhận lớp, cách điểm danh trên web và trong group học.
