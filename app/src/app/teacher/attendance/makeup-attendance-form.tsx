@@ -184,8 +184,14 @@ export default function MakeupAttendanceForm({
             <textarea id="m-lesson" name="lesson_content" rows={2} className={field} />
           </div>
           <div>
+            <label className={label} htmlFor="m-comment">
+              Nhận xét học viên <span className="font-normal text-ink-400">(phụ huynh xem được qua link nhận xét)</span>
+            </label>
+            <textarea id="m-comment" name="student_comment" rows={2} className={field} />
+          </div>
+          <div>
             <label className={label} htmlFor="m-note">
-              Ghi chú
+              Ghi chú <span className="font-normal text-ink-400">(nội bộ)</span>
             </label>
             <input id="m-note" name="note" placeholder="Không bắt buộc" className={field} />
           </div>

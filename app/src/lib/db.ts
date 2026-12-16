@@ -597,6 +597,18 @@ function migrate() {
   // Giáo viên đã nghỉ mà "xoá hẳn": ẩn khỏi mọi danh sách, nhưng buổi đã dạy
   // và bảng lương cũ vẫn còn (không xoá dòng tài khoản).
   ensureColumn("users", "archived_at", "TEXT");
+  // Nhận xét học viên ghi lúc điểm danh — phụ huynh xem qua link "Nhận xét các
+  // buổi học" (report_token của khách); tổng kết tháng giáo viên viết thêm.
+  ensureColumn("attendance", "student_comment", "TEXT");
+  ensureColumn("classes", "report_token", "TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS report_summaries (
+    token TEXT NOT NULL,
+    month TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (token, month)
+  )`);
   ensureColumn("packages", "bonus_sessions", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("packages", "course_count", "INTEGER NOT NULL DEFAULT 1");
   // Khóa kế tiếp khách đã đăng ký khi đang học dở khóa này: học hết khóa đang

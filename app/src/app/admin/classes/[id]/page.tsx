@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ReportLinkButton } from "@/components/report-link-button";
 import { GroupNameCopy } from "@/components/group-name-copy";
 import { getLeadSources } from "@/lib/leads";
 import { requireClassEditorFor } from "@/lib/guard";
@@ -146,6 +147,9 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
                 </a>
               </p>
             )}
+            <div className="mt-1.5">
+              <ReportLinkButton classId={cls.id} compact />
+            </div>
             {studentEmail && (
               <p className="text-ink-500 text-sm">
                 Email:{" "}

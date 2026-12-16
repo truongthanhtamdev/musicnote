@@ -212,6 +212,17 @@ export async function markAttendanceAction(
     );
   }
 
+  // Nhận xét học viên (phụ huynh xem qua link nhận xét). Form cũ không có ô
+  // này thì giữ nguyên nhận xét đã lưu.
+  if (formData.has("student_comment")) {
+    const comment = String(formData.get("student_comment") || "").trim().slice(0, 2000);
+    db.prepare("UPDATE attendance SET student_comment = ? WHERE class_id = ? AND session_date = ?").run(
+      comment || null,
+      classId,
+      sessionDate
+    );
+  }
+
   // Ghi thưởng cho giáo vụ nếu đây là buổi học thử đã dạy xong. Neo vào dòng
   // điểm danh nên sửa đi sửa lại cũng chỉ thưởng một lần.
   const saved = db

@@ -153,8 +153,22 @@ export default function AttendanceForm({
       </div>
 
       <div>
+        <label className={label} htmlFor={`comment-${classId}`}>
+          Nhận xét học viên <span className="font-normal text-ink-400">(phụ huynh xem được qua link nhận xét)</span>
+        </label>
+        <textarea
+          id={`comment-${classId}`}
+          name="student_comment"
+          defaultValue={existing?.student_comment || ""}
+          placeholder="VD: Con tập trung tốt, đọc được ng, ngh; còn nhầm dấu sắc và huyền"
+          rows={2}
+          className={field}
+        />
+      </div>
+
+      <div>
         <label className={label} htmlFor={`note-${classId}`}>
-          Ghi chú
+          Ghi chú <span className="font-normal text-ink-400">(nội bộ, phụ huynh không thấy)</span>
         </label>
         <input
           id={`note-${classId}`}

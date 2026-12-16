@@ -602,6 +602,8 @@ export interface AttendanceRow {
   check_out_time: string | null;
   fb_checkin_confirmed: number;
   lesson_content: string | null;
+  /** Nhận xét học viên — phụ huynh xem qua link "Nhận xét các buổi học". */
+  student_comment?: string | null;
   is_trial: number;
   note: string | null;
   // Only meaningful when hasRescheduleInfo(status): the date/time the

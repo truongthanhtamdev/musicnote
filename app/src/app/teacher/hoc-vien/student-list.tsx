@@ -1,5 +1,6 @@
 "use client";
 
+import { ReportLinkButton } from "@/components/report-link-button";
 import { useMemo, useState, useTransition } from "react";
 import { teacherDropTrialAction } from "@/actions/classes";
 import { MonthPlanner } from "@/components/month-planner";
@@ -232,6 +233,8 @@ export default function StudentList({ students, today }: { students: Row[]; toda
               )}
 
               {s.dropTrialClassId && <DropTrialButton classId={s.dropTrialClassId} name={s.name} />}
+
+              <ReportLinkButton classId={s.historyClassId} compact />
 
               <div className="flex flex-wrap items-center gap-3 border-t border-navy-100 pt-2.5 text-sm">
                 <Link href={`/teacher/attendance?classId=${s.historyClassId}`} className="font-semibold text-ink-500 hover:text-wood-600">
