@@ -81,7 +81,7 @@ export default async function PayrollPage({
           </a>
           <a href={`/admin/payroll/export-detail?from=${from}&to=${to}`} className={btn.secondary}>
             <IconDownload className="w-4 h-4" />
-            Xuất chi tiết theo học viên
+            Xuất Excel (mỗi GV 1 sheet)
           </a>
         </form>
       </Card>

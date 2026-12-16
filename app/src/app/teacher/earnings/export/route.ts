@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
-import { payrollDetailCsv } from "@/lib/payroll-detail";
+import { payrollDetailXlsx } from "@/lib/payroll-detail";
 
-/** Giáo viên tự xuất bảng chấm công của mình: từng học viên, các buổi theo cột ngang. */
+/** Giáo viên tự xuất bảng chấm công (Excel) của mình: từng học viên, các buổi theo cột ngang. */
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session || session.role !== "teacher") return new Response("Forbidden", { status: 403 });
@@ -12,10 +12,11 @@ export async function GET(req: NextRequest) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return new Response("Thiếu khoảng ngày", { status: 400 });
   }
-  return new Response(payrollDetailCsv(from, to, session.userId), {
+  const buf = await payrollDetailXlsx(from, to, session.userId);
+  return new Response(new Uint8Array(buf), {
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="cham-cong_${from}_${to}.csv"`,
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="cham-cong_${from}_${to}.xlsx"`,
     },
   });
 }
