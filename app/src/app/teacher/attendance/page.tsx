@@ -5,6 +5,7 @@ import {
   listClassesForTeacher,
   getClass,
   sessionNumberMap,
+  sessionPoolClassIds,
   nextSessionNumbers,
   getLateCheckinQuota,
 } from "@/lib/queries";
@@ -42,7 +43,13 @@ export default async function TeacherAttendanceHistoryPage({
   const from = sp.from || (classId ? undefined : toISODate(addDays(now(), -30)));
   const to = sp.to || todayISO();
 
-  const rows = listAttendance({ teacherId: session!.userId, from, to, classId }).map(teacherSees);
+  // Xem một học viên: gồm cả các lịch khác trong tuần dùng chung gói, để số buổi đọc liền nhau.
+  const rows = listAttendance({
+    teacherId: session!.userId,
+    from,
+    to,
+    classIds: classId ? sessionPoolClassIds(classId) : undefined,
+  }).map(teacherSees);
   const sessionNumbers = sessionNumberMap([...new Set(rows.map((r) => r.class_id))]);
   // Not filtered to active classes — a teacher may still need to add or
   // correct attendance for a class that has since paused or ended.

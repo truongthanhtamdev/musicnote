@@ -5,7 +5,7 @@ import { MonthSelect } from "@/components/month-select";
 import { db } from "@/lib/db";
 import { MonthNav } from "@/components/month-nav";
 import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey, teacherSees } from "@/lib/types";
-import { IconCheckCircle, IconFilter, IconWallet } from "@/components/icons";
+import { IconCheckCircle, IconDownload, IconFilter, IconWallet } from "@/components/icons";
 import { Card, MetricCard, PageHeader, btn, field, label } from "@/components/ui";
 import PayrollConfirm from "./payroll-confirm";
 import { latestConfirmation } from "@/lib/doi-chieu";
@@ -97,6 +97,10 @@ export default async function TeacherEarningsPage({
             <IconFilter className="w-4 h-4" />
             Xem
           </button>
+          <a href={`/teacher/earnings/export?from=${from}&to=${to}`} className={btn.secondary}>
+            <IconDownload className="w-4 h-4" />
+            Xuất bảng chấm công
+          </a>
         </form>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <MonthSelect months={months} from={from} to={to} />

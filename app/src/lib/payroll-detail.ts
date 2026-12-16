@@ -50,7 +50,7 @@ const q = (v: string | number) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function payrollDetailCsv(from: string, to: string): string {
+export function payrollDetailCsv(from: string, to: string, onlyTeacherId?: number): string {
   const rows = db
     .prepare(
       `SELECT a.id, a.class_id, a.teacher_id, a.session_date, a.status, a.is_trial, a.counts_as_used, a.rescheduled_to_date,
@@ -72,6 +72,7 @@ export function payrollDetailCsv(from: string, to: string): string {
   lines.push("");
 
   for (const p of payroll) {
+    if (onlyTeacherId && p.teacher_id !== onlyTeacherId) continue;
     const mine = rows.filter((r) => r.teacher_id === p.teacher_id);
     if (!mine.length) continue;
     // Kỳ dài hơn một tháng thì chỉ giữ những ngày có buổi, khỏi kéo quá dài.
