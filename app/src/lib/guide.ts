@@ -16,10 +16,23 @@ export const GUIDE_SYNTAX: { mark: string; meaning: string }[] = [
   { mark: "1. dòng", meaning: "Bước đánh số" },
   { mark: "> dòng", meaning: "Tin nhắn mẫu (khung như Messenger) — nhiều dòng > liền nhau gộp một khung" },
   { mark: "! dòng", meaning: "Lưu ý quan trọng (khung vàng)" },
+  { mark: "=> Ai | Việc | ghi chú", meaning: "Một bước trong sơ đồ luồng (các dòng => liền nhau nối bằng mũi tên). Ai: GV, Giáo vụ, TTS…" },
+  { mark: "<= dòng", meaning: "Mũi tên quay lại trong sơ đồ (việc lặp lại)" },
   { mark: "**chữ**", meaning: "In đậm" },
 ];
 
 export const DEFAULT_GUIDE = `# I. QUY TRÌNH NHẬN LỚP & CẬP NHẬT LỊCH
+## Sơ đồ luồng công việc
+=> Giáo vụ | Đẩy lớp mới lên W/A | Thông báo cho giáo viên nhận lớp
+=> GV | Dạy buổi học thử (Buổi 0) | Sau buổi học thử chủ động chốt lịch học cố định với khách
+=> GV | Nhập lịch học lên W/A + group học | Lịch trên web và trong group phải giống nhau
+=> TTS / Giáo vụ | Check bill → đổi tên lớp | Cập nhật thông tin khóa học trên W/A + group học, ghim lại trên group
+=> GV | Dạy & điểm danh mỗi buổi | Điểm danh trong ngày học, trước 24h00 — buổi học trên W/A và group phải khớp nhau
+=> GV | Lịch thay đổi? → cập nhật ngay | Sửa lại trên W/A + group học, ghim thông tin mới nhất
+=> GV | Buổi cuối khóa: ghi "kết thúc khóa …" | Buổi tiếp theo quay về Buổi 1 của khóa mới
+<= Khách gia hạn khóa mới → quay lại bước dạy & điểm danh mỗi buổi
+
+## Các bước chi tiết
 1. Lớp mới được đẩy lên **W/A** (web pianoguitardemhat.com) và giáo vụ sẽ thông báo cho giáo viên nhận lớp.
 2. GV **chủ động chốt lịch học cố định** sau buổi học thử.
 3. GV nhập lịch học trên **W/A + trong group học**.
