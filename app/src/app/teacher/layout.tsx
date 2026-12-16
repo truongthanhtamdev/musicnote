@@ -41,7 +41,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     },
     { href: "/teacher/availability", label: "Lịch tuần", icon: <IconClock className={ICON} /> },
     { href: "/teacher/earnings", label: "Thu nhập", icon: <IconWallet className={ICON} /> },
-    { href: "/teacher/huong-dan", label: "Hướng dẫn điểm danh label: "Hướng dẫn & quy định", icon: <IconBook quy định", icon: <IconBook className={ICON} /> },
+    { href: "/teacher/huong-dan", label: "Hướng dẫn điểm danh & quy định", icon: <IconBook className={ICON} /> },
     // Chỉ hiện khi trung tâm đã cài bot — không thì đây là một mục dẫn tới
     // trang báo "chưa bật", vô ích với giáo viên.
     ...(telegramEnabled()
