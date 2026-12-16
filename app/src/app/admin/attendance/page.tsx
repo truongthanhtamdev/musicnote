@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
-import { MANAGE_ROLES } from "@/lib/types";
-import { listAttendance, listTeachers, sessionNumberMap } from "@/lib/queries";
+import { MANAGE_ROLES, isPaidSession } from "@/lib/types";
+import { getClass, listAttendance, listTeachers, sessionNumberMap, sessionPoolClassIds } from "@/lib/queries";
 import { todayISO, addDays, toISODate, now } from "@/lib/format";
 import {
   IconAlert,
@@ -26,7 +26,7 @@ import AttendanceRow from "./attendance-row";
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ teacherId?: string; from?: string; to?: string; status?: string }>;
+  searchParams: Promise<{ teacherId?: string; from?: string; to?: string; status?: string; classId?: string }>;
 }) {
   // Trang lớp học: nhân viên đặt hẹn không vào, chỉ Quản lý trở lên.
   await requireRole(MANAGE_ROLES);
@@ -38,7 +38,17 @@ export default async function AttendancePage({
   const to = sp.to || todayISO();
   const teacherId = sp.teacherId ? Number(sp.teacherId) : undefined;
 
-  const all = listAttendance({ teacherId, from, to });
+  // Lọc theo một học viên: gồm mọi buổi trong tuần dùng chung gói (đếm buổi liền nhau).
+  const studentClassId = sp.classId ? Number(sp.classId) : undefined;
+  const studentClass = studentClassId ? getClass(studentClassId) : undefined;
+  const studentIds = studentClass ? sessionPoolClassIds(studentClass.id) : undefined;
+  const all = listAttendance({ teacherId: studentIds ? undefined : teacherId, from, to, classIds: studentIds });
+  const qs = (extra: Record<string, string | number | undefined>) =>
+    "?" +
+    Object.entries({ from, to, status: sp.status, ...extra })
+      .filter(([, v]) => v != null && v !== "")
+      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .join("&");
   const rows = sp.status
     ? all.filter((a) =>
         sp.status === "abnormal"
@@ -96,8 +106,34 @@ export default async function AttendancePage({
         />
       </div>
 
+      {studentClass && (
+        <div className="rounded-2xl border border-wood-200 bg-wood-50 px-4 py-3 text-sm text-ink-700 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span>
+            Đang xem học viên <b className="text-ink-900">{studentClass.student_name}</b>
+            {studentClass.guardian_name && studentClass.guardian_name !== studentClass.student_name && (
+              <> · PH {studentClass.guardian_name}</>
+            )}{" "}
+            · {studentClass.subject}
+            {studentIds && studentIds.length > 1 && <> · gồm {studentIds.length} lịch trong tuần dùng chung gói</>}
+          </span>
+          <span className="tabular">
+            <b>{all.filter((a) => isPaidSession(a) && !a.is_trial).length}</b> buổi tính ·{" "}
+            <b>{all.filter((a) => a.is_trial && a.status === "completed").length}</b> học thử ·{" "}
+            <b>{all.filter((a) => a.status === "student_absent").length}</b> HS vắng ·{" "}
+            <b>{all.filter((a) => a.status === "rescheduled").length}</b> dời lịch
+          </span>
+          <Link href={`/admin/classes/${studentClass.id}`} className="font-semibold text-wood-700 hover:underline">
+            Mở trang lớp →
+          </Link>
+          <Link href={qs({ teacherId })} className="font-semibold text-ink-500 hover:underline">
+            ✕ Bỏ lọc học viên
+          </Link>
+        </div>
+      )}
+
       <Card padded={false}>
         <form className="p-4 border-b border-navy-100 flex flex-wrap gap-3 items-end">
+          {studentClass && <input type="hidden" name="classId" value={studentClass.id} />}
           <div>
             <label className={label} htmlFor="f-teacher">
               Giáo viên
@@ -191,7 +227,12 @@ export default async function AttendancePage({
             </thead>
             <tbody className="divide-y divide-navy-100">
               {rows.map((a) => (
-                <AttendanceRow key={a.id} row={a} sessionNumber={sessionNumbers.get(a.id)} />
+                <AttendanceRow
+                  key={a.id}
+                  row={a}
+                  sessionNumber={sessionNumbers.get(a.id)}
+                  studentHref={studentClass ? undefined : qs({ classId: a.class_id })}
+                />
               ))}
             </tbody>
           </TableShell>

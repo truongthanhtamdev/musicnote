@@ -1156,9 +1156,15 @@ export function listAttendance(filter?: {
   from?: string;
   to?: string;
   classId?: number;
+  /** Nhiều lớp cùng lúc (vd. các buổi trong tuần dùng chung một gói). */
+  classIds?: number[];
 }): AttendanceWithContext[] {
   const clauses: string[] = [];
   const params: Record<string, unknown> = {};
+  if (filter?.classIds?.length) {
+    const ids = filter.classIds.filter((n) => Number.isInteger(n));
+    clauses.push(`a.class_id IN (${ids.join(",") || "0"})`);
+  }
   if (filter?.teacherId) {
     clauses.push("a.teacher_id = @teacherId");
     params.teacherId = filter.teacherId;

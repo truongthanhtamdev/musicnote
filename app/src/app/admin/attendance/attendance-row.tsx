@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { correctAttendanceAction, deleteAttendanceAction } from "@/actions/attendance";
 import type { FormState } from "@/actions/teachers";
@@ -23,8 +24,11 @@ const initialState: FormState = {};
 export default function AttendanceRow({
   row,
   sessionNumber,
+  studentHref,
 }: {
   row: AttendanceWithContext;
+  /** Bấm tên học viên → lọc xem mọi buổi của học viên này. */
+  studentHref?: string;
   /** Buổi thứ mấy của học viên trong gói học. */
   sessionNumber?: number;
 }) {
@@ -161,7 +165,13 @@ export default function AttendanceRow({
           <span className="hidden sm:inline-flex">
             <Avatar name={row.student_name} className="w-7 h-7 text-[10px]" />
           </span>
-          {row.student_name}
+          {studentHref ? (
+            <Link href={studentHref} className="hover:text-wood-700 hover:underline" title="Xem mọi buổi của học viên này">
+              {row.student_name}
+            </Link>
+          ) : (
+            row.student_name
+          )}
         </span>
         {/* Điện thoại: các cột phụ gom vào dưới tên, khỏi kéo ngang. */}
         <span className="sm:hidden block text-xs text-ink-500 tabular mt-0.5">

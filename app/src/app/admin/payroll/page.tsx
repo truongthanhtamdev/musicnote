@@ -77,7 +77,11 @@ export default async function PayrollPage({
           </button>
           <a href={`/admin/payroll/export?from=${from}&to=${to}`} className={btn.secondary}>
             <IconDownload className="w-4 h-4" />
-            Xuất CSV
+            Xuất CSV tổng
+          </a>
+          <a href={`/admin/payroll/export-detail?from=${from}&to=${to}`} className={btn.secondary}>
+            <IconDownload className="w-4 h-4" />
+            Xuất chi tiết theo học viên
           </a>
         </form>
       </Card>

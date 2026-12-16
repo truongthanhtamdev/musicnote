@@ -16,6 +16,7 @@ import {
   listClasses,
   listPackageSlots,
   sessionNumberMap,
+  sessionPoolClassIds,
   getTuitionStatusForClasses,
   listStaff,
 } from "@/lib/queries";
@@ -85,8 +86,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
       available: true,
     });
   }
-  const history = listAttendance({ classId }).slice(0, 30);
-  const sessionNumbers = sessionNumberMap([classId]);
+  // Lịch sử gồm cả các buổi trong tuần dùng chung gói (khách học T5 + CN…), để
+  // số buổi đọc liền nhau thay vì nhảy cóc 6 → 8 → 10.
+  const poolIds = sessionPoolClassIds(classId);
+  const history = listAttendance({ classIds: poolIds }).slice(0, 40);
+  const sessionNumbers = sessionNumberMap(poolIds);
+  const slotLabel = new Map(
+    poolIds.map((id) => {
+      const c = id === classId ? cls : getClass(id);
+      return [id, c ? formatClassSchedule(c) : ""] as const;
+    })
+  );
   const students = listStudents();
   const progress = getPackageProgress(cls);
   const tuition = getTuitionStatusForClasses([cls]).get(cls.id) ?? null;
@@ -300,6 +310,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
             <thead>
               <tr>
                 <Th>Ngày</Th>
+                {poolIds.length > 1 && <Th>Lịch</Th>}
                 <Th>Giáo viên</Th>
                 <Th>Trạng thái</Th>
                 <Th>Check-in FB</Th>
@@ -313,6 +324,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
                   <td className="px-4 py-3 tabular text-ink-700 whitespace-nowrap">
                     {a.session_date}
                   </td>
+                  {poolIds.length > 1 && (
+                    <td className="px-4 py-3 whitespace-nowrap text-xs">
+                      {a.class_id === classId ? (
+                        <span className="text-ink-500">{slotLabel.get(a.class_id)}</span>
+                      ) : (
+                        <Link href={`/admin/classes/${a.class_id}`} className="font-semibold text-sky-700 hover:underline">
+                          {slotLabel.get(a.class_id) || "Lịch khác"}
+                        </Link>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-ink-700 whitespace-nowrap">{a.teacher_name}</td>
                   <td className="px-4 py-3">
                     <AttendanceStatusCell row={a} sessionNumber={sessionNumbers.get(a.id)} />
