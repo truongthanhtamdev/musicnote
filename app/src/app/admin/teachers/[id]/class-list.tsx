@@ -60,7 +60,15 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
                 title={c.schedule_fixed_at ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
               >
                 <span className="font-medium text-ink-900 truncate">
-                  {c.student_name}
+                  {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
+                  {c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? (
+                    <>
+                      PH {c.guardian_name}
+                      <span className="font-normal text-ink-500"> · {c.student_name}</span>
+                    </>
+                  ) : (
+                    c.student_name
+                  )}
                   {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
                 </span>
                 <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
