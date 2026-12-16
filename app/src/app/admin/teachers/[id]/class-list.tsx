@@ -6,6 +6,32 @@ import { formatClassSchedule, type ClassRow } from "@/lib/types";
 import { IconSearch } from "@/components/icons";
 import { EmptyState, field } from "@/components/ui";
 import { IconClasses } from "@/components/icons";
+import { normalizeFacebookUrl } from "@/lib/format";
+
+/** Chỉ nhận link http(s) — link nhập tay có thể là chữ bất kỳ. */
+function httpUrl(url: string | null | undefined): string | null {
+  const v = url?.trim();
+  return v && /^https?:\/\//i.test(v) ? v : null;
+}
+
+/** Nút mở nhóm / Facebook khách ở tab mới; chưa có link thì hiện mờ để biết còn thiếu. */
+function OpenLink({ href, label, title, tone }: { href: string | null; label: string; title: string; tone: "sky" | "wood" }) {
+  const cls =
+    tone === "sky"
+      ? "bg-sky-50 text-sky-700 ring-sky-200 hover:bg-sky-100"
+      : "bg-wood-50 text-wood-700 ring-wood-200 hover:bg-wood-100";
+  if (!href)
+    return (
+      <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink-400 opacity-50 ring-1 ring-ivory-200" title={`${title} — chưa có link`}>
+        {label}
+      </span>
+    );
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" title={title} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>
+      {label}
+    </a>
+  );
+}
 
 /**
  * Danh sách lớp của một giáo viên kèm ô tìm nhanh. Giáo viên dạy vài chục lớp
@@ -51,28 +77,33 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
       ) : (
         <ul className="divide-y divide-navy-100 max-h-80 overflow-y-auto scroll-thin">
           {rows.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/admin/classes/${c.id}`}
-                className={`px-5 py-2.5 flex items-center justify-between gap-3 text-sm transition ${
-                  c.schedule_fixed_at ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
-                }`}
-                title={c.schedule_fixed_at ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
-              >
-                <span className="font-medium text-ink-900 truncate">
-                  {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
-                  {c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? (
-                    <>
-                      PH {c.guardian_name}
-                      <span className="font-normal text-ink-500"> · {c.student_name}</span>
-                    </>
-                  ) : (
-                    c.student_name
-                  )}
-                  {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
-                </span>
-                <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
+            <li
+              key={c.id}
+              className={`px-5 py-2 flex items-center gap-2 text-sm transition ${
+                c.schedule_fixed_at ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
+              }`}
+              title={c.schedule_fixed_at ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
+            >
+              <Link href={`/admin/classes/${c.id}`} className="min-w-0 flex-1 font-medium text-ink-900 truncate hover:underline">
+                {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
+                {c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? (
+                  <>
+                    PH {c.guardian_name}
+                    <span className="font-normal text-ink-500"> · {c.student_name}</span>
+                  </>
+                ) : (
+                  c.student_name
+                )}
+                {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
               </Link>
+              <OpenLink href={httpUrl(c.messenger_url)} label="💬 Nhóm" title="Mở nhóm Facebook/Zalo của lớp" tone="sky" />
+              <OpenLink
+                href={c.facebook_url ? httpUrl(normalizeFacebookUrl(c.facebook_url)) : null}
+                label="👤 Khách"
+                title="Mở Facebook cá nhân của khách"
+                tone="wood"
+              />
+              <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
             </li>
           ))}
         </ul>

@@ -133,6 +133,19 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
                 <CustomerName name={cls.guardian_name} facebookUrl={cls.facebook_url} />
               </p>
             )}
+            {/^https?:\/\//i.test(cls.messenger_url?.trim() ?? "") && (
+              <p className="text-ink-500 text-sm flex flex-wrap items-center gap-1.5 mt-0.5">
+                Nhóm lớp:
+                <a
+                  href={cls.messenger_url!.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                >
+                  💬 Mở nhóm Facebook / Zalo
+                </a>
+              </p>
+            )}
             {studentEmail && (
               <p className="text-ink-500 text-sm">
                 Email:{" "}
