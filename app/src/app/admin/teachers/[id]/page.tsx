@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lateVerdictsFor } from "@/lib/late-rules";
 import { requireRole } from "@/lib/guard";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
@@ -9,6 +10,7 @@ import {
   listAttendance,
   computePayroll,
   sessionNumberMap,
+  getLateCheckinQuota,
   type AttendanceWithContext,
 } from "@/lib/queries";
 import { formatVND, monthRangeOf, todayISO } from "@/lib/format";
@@ -115,6 +117,7 @@ export default async function TeacherDetailPage({
   const periodRows = listAttendance({ teacherId, from, to });
   const byStudent = groupByStudent(periodRows);
   const sessionNumbers = sessionNumberMap([...new Set(periodRows.map((a) => a.class_id))]);
+  const lates = lateVerdictsFor(periodRows, getLateCheckinQuota());
   const periodLabel =
     from.slice(0, 7) === to.slice(0, 7) && from.endsWith("-01")
       ? `tháng ${Number(from.slice(5, 7))}/${from.slice(0, 4)}`
@@ -347,7 +350,7 @@ export default async function TeacherDetailPage({
                             {a.is_trial ? "0" : (sessionNumbers.get(a.id) ?? "–")}
                           </td>
                           <td className="px-4 py-2.5">
-                            <AttendanceStatusCell row={a} />
+                            <AttendanceStatusCell row={a} late={lates.get(a.id)} />
                           </td>
                           <td className="px-4 py-2.5 tabular text-ink-500 whitespace-nowrap">
                             {a.check_in_time || "–"}

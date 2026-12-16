@@ -1,6 +1,7 @@
 import { ATTENDANCE_STATUS_LABELS, hasRescheduleInfo, type AttendanceRow } from "@/lib/types";
 import { StatusChip, type ChipTone } from "./ui";
 import { IconAlert, IconCheckCircle } from "./icons";
+import { lateLabel, type LateVerdict } from "@/lib/late-label";
 
 const STATUS_TONE: Record<string, ChipTone> = {
   completed: "mint",
@@ -13,6 +14,7 @@ const STATUS_TONE: Record<string, ChipTone> = {
 export function AttendanceStatusCell({
   row,
   sessionNumber,
+  late,
 }: {
   row: Pick<
     AttendanceRow,
@@ -20,6 +22,8 @@ export function AttendanceStatusCell({
   >;
   /** Buổi thứ mấy của học viên, tính từ sessionNumberMap(). */
   sessionNumber?: number;
+  /** Buổi điểm danh bù: trễ bao lâu, có được tha không (lateVerdictsFor). */
+  late?: LateVerdict;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -43,6 +47,15 @@ export function AttendanceStatusCell({
       ) : sessionNumber !== undefined ? (
         <StatusChip tone="navy">Buổi {sessionNumber}</StatusChip>
       ) : null}
+
+      {late && (
+        <span
+          className={`basis-full text-[11px] font-semibold ${late.verdict === "free" ? "text-amber-700" : "text-coral-600"}`}
+        >
+          {late.verdict === "free" ? "⏰ " : "⛔ "}
+          {lateLabel(late)}
+        </span>
+      )}
 
       {hasRescheduleInfo(row.status) && row.rescheduled_to_date && (
         <span className="basis-full text-xs text-ink-500 tabular">

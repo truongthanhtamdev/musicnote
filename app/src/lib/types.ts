@@ -672,12 +672,13 @@ export function isNoticeInTime(sessionDate: string, startTime: string, at: Date)
 }
 
 /**
- * Số lần điểm danh bù được "tha" trong mỗi kỳ tính lương. Từ lần thứ
- * LATE_CHECKIN_FREE_QUOTA + 1 trở đi, buổi điểm danh bù không được tính công —
+ * Số tiết được quên điểm danh mỗi THÁNG (điểm danh bù trong 48h thì được tha,
+ * xem lib/late-rules.ts). Từ tiết thứ LATE_CHECKIN_FREE_QUOTA + 1 trở đi, hoặc bù
+ * quá 48h, buổi đó không được tính công —
  * điểm danh và ghi nội dung bài học đúng buổi là việc bắt buộc, vì khách hàng
  * đọc phần nội dung đó. Chủ trung tâm đổi được trong "Cài đặt trung tâm".
  */
-export const LATE_CHECKIN_FREE_QUOTA = 2;
+export const LATE_CHECKIN_FREE_QUOTA = 4;
 
 /** Truy ngược bấy nhiêu ngày để tìm buổi giáo viên quên điểm danh. */
 export const MISSED_CHECKIN_DAYS = 30;

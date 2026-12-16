@@ -1,5 +1,6 @@
 "use client";
 
+import type { LateVerdict } from "@/lib/late-label";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { correctAttendanceAction, deleteAttendanceAction } from "@/actions/attendance";
@@ -25,10 +26,12 @@ export default function AttendanceRow({
   row,
   sessionNumber,
   studentHref,
+  late,
 }: {
   row: AttendanceWithContext;
   /** Bấm tên học viên → lọc xem mọi buổi của học viên này. */
   studentHref?: string;
+  late?: LateVerdict;
   /** Buổi thứ mấy của học viên trong gói học. */
   sessionNumber?: number;
 }) {
@@ -189,7 +192,7 @@ export default function AttendanceRow({
       </td>
       <td className="px-4 py-3 text-ink-700 max-w-[130px] hidden sm:table-cell">{row.teacher_name}</td>
       <td className="px-4 py-3">
-        <AttendanceStatusCell row={row} sessionNumber={sessionNumber} />
+        <AttendanceStatusCell row={row} sessionNumber={sessionNumber} late={late} />
       </td>
       <td className="px-4 py-3 hidden sm:table-cell">
         {row.fb_checkin_confirmed ? (

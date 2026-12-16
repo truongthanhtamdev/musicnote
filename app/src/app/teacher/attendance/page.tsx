@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lateVerdictsFor } from "@/lib/late-rules";
 import { getSession } from "@/lib/auth";
 import {
   listAttendance,
@@ -51,6 +52,7 @@ export default async function TeacherAttendanceHistoryPage({
     classIds: classId ? sessionPoolClassIds(classId) : undefined,
   }).map(teacherSees);
   const sessionNumbers = sessionNumberMap([...new Set(rows.map((r) => r.class_id))]);
+  const lates = lateVerdictsFor(rows, getLateCheckinQuota());
   // Not filtered to active classes — a teacher may still need to add or
   // correct attendance for a class that has since paused or ended.
   const allMine = listClassesForTeacher(session!.userId);
@@ -164,6 +166,7 @@ export default async function TeacherAttendanceHistoryPage({
                   key={a.id}
                   row={a}
                   sessionNumber={sessionNumbers.get(a.id)}
+                  late={lates.get(a.id)}
                 />
               ))}
             </tbody>

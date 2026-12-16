@@ -1,5 +1,6 @@
 "use client";
 
+import type { LateVerdict } from "@/lib/late-label";
 import { useState } from "react";
 import AttendanceForm from "../attendance-form";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
@@ -14,10 +15,12 @@ function dayLabel(iso: string): string {
 export default function TeacherAttendanceHistoryRow({
   row,
   sessionNumber,
+  late,
 }: {
   row: AttendanceRow & { student_name: string; class_messenger_url?: string | null };
   /** Buổi thứ mấy của học viên trong gói học. */
   sessionNumber?: number;
+  late?: LateVerdict;
 }) {
   const [editing, setEditing] = useState(false);
 
@@ -67,7 +70,7 @@ export default function TeacherAttendanceHistoryRow({
         )}
       </td>
       <td className="px-2.5 sm:px-4 py-3">
-        <AttendanceStatusCell row={row} sessionNumber={sessionNumber} />
+        <AttendanceStatusCell row={row} sessionNumber={sessionNumber} late={late} />
       </td>
       <td className="px-2.5 sm:px-4 py-3 tabular text-ink-500 hidden sm:table-cell">{row.check_in_time || "–"}</td>
       <td className="px-2.5 sm:px-4 py-3 text-ink-600 max-w-[220px] hidden sm:table-cell">

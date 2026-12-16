@@ -128,9 +128,10 @@ export default function MissedCheckinPanel({
 
       <p className="px-5 py-3 border-t border-coral-100 bg-white text-sm text-ink-600 leading-relaxed">
         Điểm danh và ghi nội dung bài học ngay trong buổi là việc bắt buộc — phụ huynh đọc phần
-        nội dung này trong trang học viên. Theo quy định, mỗi kỳ lương được điểm danh bù tối đa{" "}
-        <span className="font-semibold text-ink-900">{quota} lần</span>; từ lần thứ {quota + 1} trở
-        đi buổi đó <span className="font-semibold text-ink-900">không được tính công</span>.
+        nội dung này trong trang học viên. Theo quy định, mỗi tháng được quên điểm danh tối đa{" "}
+        <span className="font-semibold text-ink-900">{quota} tiết</span> và phải điểm danh bù{" "}
+        <span className="font-semibold text-ink-900">trong 48 giờ</span> sau ngày học. Bù quá 48h, hoặc từ tiết thứ{" "}
+        {quota + 1} trong tháng, buổi đó <span className="font-semibold text-ink-900">không được tính công</span>.
       </p>
 
       <Modal

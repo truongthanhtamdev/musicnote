@@ -14,7 +14,7 @@ export default function QuotaForm({ quota }: { quota: number }) {
     <form action={formAction} className="space-y-4 max-w-xl">
       <div>
         <label className={label} htmlFor="late_checkin_free_quota">
-          Số lần điểm danh bù được tha mỗi kỳ lương
+          Số tiết được quên điểm danh mỗi tháng (bù trong 48h thì không trừ)
         </label>
         <input
           id="late_checkin_free_quota"

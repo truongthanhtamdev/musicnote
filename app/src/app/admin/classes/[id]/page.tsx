@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lateVerdictsFor } from "@/lib/late-rules";
 import { ReportLinkButton } from "@/components/report-link-button";
 import { GroupNameCopy } from "@/components/group-name-copy";
 import { getLeadSources } from "@/lib/leads";
@@ -17,6 +18,7 @@ import {
   listPackageSlots,
   sessionNumberMap,
   sessionPoolClassIds,
+  getLateCheckinQuota,
   getTuitionStatusForClasses,
   listStaff,
 } from "@/lib/queries";
@@ -91,6 +93,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
   const poolIds = sessionPoolClassIds(classId);
   const history = listAttendance({ classIds: poolIds }).slice(0, 40);
   const sessionNumbers = sessionNumberMap(poolIds);
+  const lates = lateVerdictsFor(history, getLateCheckinQuota());
   const slotLabel = new Map(
     poolIds.map((id) => {
       const c = id === classId ? cls : getClass(id);
@@ -337,7 +340,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
                   )}
                   <td className="px-4 py-3 text-ink-700 whitespace-nowrap">{a.teacher_name}</td>
                   <td className="px-4 py-3">
-                    <AttendanceStatusCell row={a} sessionNumber={sessionNumbers.get(a.id)} />
+                    <AttendanceStatusCell row={a} sessionNumber={sessionNumbers.get(a.id)} late={lates.get(a.id)} />
                   </td>
                   <td className="px-4 py-3">
                     {a.fb_checkin_confirmed ? (

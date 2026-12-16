@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { db } from "./db";
 import { computePayroll, getLateCheckinQuota, sessionNumberMap } from "./queries";
-import { localFromSqlUtc } from "./format";
+import { lateLabel, lateVerdictsFor } from "./late-rules";
 import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey } from "./types";
 
 /**
@@ -9,8 +9,8 @@ import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey } from "./type
  * Trong sheet giáo viên: mỗi học viên (phụ huynh + bé) một dòng, các ngày trong
  * kỳ theo cột ngang; ô ghi "B5", "HT" (học thử), "OFF"… Buổi điểm danh SAI QUY ĐỊNH được
  * tô màu + in đậm + có ghi chú (rê chuột vào ô để xem lý do):
- *   - Vàng: điểm danh trễ (sau ngày học) nhưng trong 48h.
- *   - Đỏ: trễ quá 48h, hoặc vượt số lần điểm danh bù được tha (không tính công).
+ *   - Vàng: quên điểm danh, bù trong 48h và trong hạn mức tháng (không trừ).
+ *   - Đỏ: bù quá 48h, hoặc vượt hạn mức tiết/tháng (không tính công).
  *   - Cam: đã dạy nhưng chưa gửi điểm danh lên group Messenger.
  */
 
@@ -53,15 +53,6 @@ function label(r: Row, n: number | undefined): string {
   if (r.status === "teacher_absent") return "GV vắng";
   if (r.status === "rescheduled") return r.rescheduled_to_date ? `Dời→${dm(r.rescheduled_to_date)}` : "Dời";
   return r.status;
-}
-
-/** Số giờ điểm danh trễ so với 24h00 của ngày học (0 = đúng hạn). */
-function lateHours(r: Row): number {
-  const local = localFromSqlUtc(r.created_at); // "YYYY-MM-DD HH:MM"
-  const made = new Date(`${local.replace(" ", "T")}:00`);
-  const deadline = new Date(`${r.session_date}T00:00:00`);
-  deadline.setDate(deadline.getDate() + 1);
-  return Math.max(0, (made.getTime() - deadline.getTime()) / 3_600_000);
 }
 
 const FILL = {
@@ -110,16 +101,16 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
   wb.creator = "Piano Guitar Đệm Hát";
   const summary = wb.addWorksheet("Tổng hợp", { views: [{ state: "frozen", ySplit: 4 }] });
   summary.addRow([`BẢNG CHẤM CÔNG ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)}`]).font = { bold: true, size: 14 };
-  summary.addRow([`Mỗi giáo viên một sheet. Ô tô màu = điểm danh sai quy định (vàng: trễ ≤48h · đỏ: trễ >48h / vượt ${quota} lần bù được tha · cam: chưa gửi group).`]);
+  summary.addRow([`Mỗi giáo viên một sheet. Ô tô màu = điểm danh sai quy định (vàng: quên điểm danh, bù trong 48h, trong hạn ${quota} tiết/tháng — không trừ · đỏ: bù quá 48h hoặc vượt ${quota} tiết/tháng — không tính công · cam: chưa gửi group).`]);
   summary.addRow([]);
   const sh = summary.addRow([
     "Giáo viên",
     "Buổi tính công",
     "Học thử",
     "Đơn giá",
-    "Điểm danh trễ",
-    "Trễ quá 48h",
-    "Không tính công (vượt hạn mức)",
+    "Quên điểm danh (bù)",
+    "Bù quá 48h",
+    "Không tính công (quá 48h / vượt hạn mức)",
     "Chưa gửi group",
     "Tiền bị trừ",
     "Thưởng / tip",
@@ -138,34 +129,31 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     if (!mine.length) continue;
     const rate = p.pay_per_session || 0;
 
-    // Vi phạm từng buổi. Buổi bù vượt hạn mức: các buổi trễ (đã dạy, tính công) xếp theo lúc điểm danh,
-    // `quota` buổi đầu được tha, còn lại không tính công — khớp cách bảng lương trừ tiền.
+    // Vi phạm từng buổi — cùng quy định với bảng lương (lib/late-rules.ts):
+    // quên điểm danh tối đa `quota` tiết/tháng, bù trong 48h thì không trừ.
     const violations = new Map<number, Violation[]>();
     const add = (id: number, v: Violation) => violations.set(id, [...(violations.get(id) ?? []), v]);
-    const lateCounted = mine
-      .filter((r) => r.late_checkin && isPaidSession(r) && !r.is_trial)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    lateCounted.forEach((r, i) => {
-      if (i >= quota) add(r.id, { level: "severe", reason: `Điểm danh bù lần ${i + 1} trong kỳ — vượt ${quota} lần được tha, không tính công` });
-    });
+    const verdicts = lateVerdictsFor(mine, quota);
     let late = 0;
     let severe = 0;
+    let unpaid = 0;
     let nofb = 0;
     for (const r of mine) {
-      const h = r.late_checkin ? lateHours(r) : 0;
       if (r.late_checkin) {
         late++;
-        if (h > 48) {
-          severe++;
-          add(r.id, { level: "severe", reason: `Điểm danh trễ ${Math.round(h)} giờ (quá 48h)` });
-        } else add(r.id, { level: "late", reason: `Điểm danh trễ${h ? ` ${Math.max(1, Math.round(h))} giờ` : ""} (sau ngày học)` });
+        const v = verdicts.get(r.id);
+        if (v && v.verdict !== "free") {
+          unpaid++;
+          if (v.verdict === "over48") severe++;
+          add(r.id, { level: "severe", reason: lateLabel(v) });
+        } else if (v) add(r.id, { level: "late", reason: lateLabel(v) });
+        else add(r.id, { level: "late", reason: "Điểm danh bù (sau ngày học)" });
       }
       if (r.status === "completed" && !r.fb_checkin_confirmed) {
         nofb++;
         add(r.id, { level: "nofb", reason: "Chưa gửi điểm danh lên group Messenger" });
       }
     }
-    const unpaid = Math.max(0, lateCounted.length - quota);
 
     const days = allDays.length <= 31 ? allDays : [...new Set(mine.map((r) => r.session_date))];
     const ws = wb.addWorksheet(sheetName(p.teacher_name, used), {
@@ -176,7 +164,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.addRow([
       "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF tính = HS vắng không báo (tính công) · OFF = vắng có báo · Dời = dời lịch · GV vắng",
     ]);
-    const legend = ws.addRow(["", "Vàng: trễ ≤48h", "Đỏ: trễ >48h / vượt hạn mức bù", "Cam: chưa gửi group"]);
+    const legend = ws.addRow(["", "Vàng: bù trong 48h (không trừ)", "Đỏ: không tính công (quá 48h / vượt hạn mức)", "Cam: chưa gửi group"]);
     legend.getCell(2).fill = solid(FILL.late);
     legend.getCell(3).fill = solid(FILL.severe);
     legend.getCell(4).fill = solid(FILL.nofb);
@@ -279,7 +267,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       r.getCell(5 + days.length + 5).numFmt = "#,##0";
     };
     totalRow("TỔNG", sumMoney, [sumPaid, sumTrial, "", "", sumViol || ""]);
-    if (p.late_deduction) totalRow(`Trừ điểm danh bù vượt hạn mức (${p.unpaid_late_sessions} buổi)`, -p.late_deduction);
+    if (p.late_deduction) totalRow(`Trừ buổi bù không tính công (quá 48h / vượt hạn mức): ${p.unpaid_late_sessions} buổi`, -p.late_deduction);
     if (p.adjustment_total) totalRow("Thưởng / tip / phụ cấp", p.adjustment_total);
     totalRow("THỰC NHẬN", p.total_pay);
 

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
 import { MANAGE_ROLES, isPaidSession } from "@/lib/types";
-import { getClass, listAttendance, listTeachers, sessionNumberMap, sessionPoolClassIds } from "@/lib/queries";
+import { getClass, getLateCheckinQuota, listAttendance, listTeachers, sessionNumberMap, sessionPoolClassIds } from "@/lib/queries";
+import { lateVerdictsFor } from "@/lib/late-rules";
 import { todayISO, addDays, toISODate, now } from "@/lib/format";
 import {
   IconAlert,
@@ -53,6 +54,8 @@ export default async function AttendancePage({
     ? all.filter((a) =>
         sp.status === "abnormal"
           ? a.status !== "completed"
+          : sp.status === "late"
+            ? !!a.late_checkin
           : sp.status === "no_fb"
             ? a.status === "completed" && !a.fb_checkin_confirmed
             : a.status === "completed"
@@ -60,6 +63,7 @@ export default async function AttendancePage({
     : all;
 
   const sessionNumbers = sessionNumberMap([...new Set(all.map((a) => a.class_id))]);
+  const lates = lateVerdictsFor(all, getLateCheckinQuota());
   const doneCount = all.filter((a) => a.status === "completed").length;
   const abnormal = all.length - doneCount;
   const noFb = all.filter((a) => a.status === "completed" && !a.fb_checkin_confirmed).length;
@@ -166,6 +170,7 @@ export default async function AttendancePage({
               <option value="completed">Đã dạy</option>
               <option value="abnormal">Bất thường</option>
               <option value="no_fb">Chưa gửi Messenger</option>
+              <option value="late">Điểm danh bù (quên điểm danh)</option>
             </select>
           </div>
           <div>
@@ -231,6 +236,7 @@ export default async function AttendancePage({
                   key={a.id}
                   row={a}
                   sessionNumber={sessionNumbers.get(a.id)}
+                  late={lates.get(a.id)}
                   studentHref={studentClass ? undefined : qs({ classId: a.class_id })}
                 />
               ))}

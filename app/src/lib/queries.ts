@@ -1,4 +1,5 @@
 import { CARE_CHECKIN_DUE, CARE_UNREACHED, RENEW_AT_REMAINING, type CareTodo } from "./care";
+import { lateVerdictsFor } from "./late-rules";
 import { db } from "./db";
 import { addDays, endMinutesOfDay, nextOccurrence, mostRecentOccurrence, toISODate, toMinutesOfDay, todayISO, now, foldVietnamese, localFromSqlUtc } from "./format";
 import {
@@ -1271,8 +1272,22 @@ export function computePayroll(from: string, to: string, quota?: number): Payrol
     adjustmentsByTeacher.set(a.teacher_id, list);
   }
 
+  // Buổi điểm danh bù không tính công: quá 48h, hoặc vượt hạn mức tháng (lib/late-rules.ts).
+  const lateRows = db
+    .prepare(
+      `SELECT a.id, a.teacher_id, a.session_date FROM attendance a
+        WHERE a.late_checkin = 1 AND a.is_trial = 0 AND ${PAID_SESSION_SQL} AND a.session_date >= ? AND a.session_date <= ?`
+    )
+    .all(from, to) as { id: number; teacher_id: number; session_date: string }[];
+  const verdicts = lateVerdictsFor(lateRows, freeQuota);
+  const unpaidByTeacher = new Map<number, number>();
+  for (const l of lateRows) {
+    const v = verdicts.get(l.id);
+    if (v && v.verdict !== "free") unpaidByTeacher.set(l.teacher_id, (unpaidByTeacher.get(l.teacher_id) ?? 0) + 1);
+  }
+
   return rows.map((r) => {
-    const unpaid = Math.max(0, r.late_sessions - freeQuota);
+    const unpaid = unpaidByTeacher.get(r.teacher_id) ?? 0;
     const rate = r.pay_per_session || 0;
     const deduction = rate * unpaid;
     const adjustments = adjustmentsByTeacher.get(r.teacher_id) ?? [];
@@ -1418,6 +1433,12 @@ export const LATE_CHECKIN_QUOTA_KEY = "late_checkin_free_quota";
 
 /** Số lần điểm danh bù được tha mỗi kỳ lương — lấy từ Cài đặt, chưa khai thì dùng mặc định. */
 export function getLateCheckinQuota(): number {
+  // Quy định đổi từ "2 lần/kỳ" sang "4 tiết/tháng, bù trong 48h": chuyển một lần
+  // giá trị cũ còn để mặc định (2) sang 4; quản lý vẫn đổi lại được trong Cài đặt.
+  if (getSetting("late_quota_month_v1") == null) {
+    if (getSetting(LATE_CHECKIN_QUOTA_KEY) === "2") setSetting(LATE_CHECKIN_QUOTA_KEY, String(LATE_CHECKIN_FREE_QUOTA));
+    setSetting("late_quota_month_v1", "1");
+  }
   const raw = getSetting(LATE_CHECKIN_QUOTA_KEY);
   const n = raw == null ? NaN : Number(raw);
   return Number.isInteger(n) && n >= 0 ? n : LATE_CHECKIN_FREE_QUOTA;

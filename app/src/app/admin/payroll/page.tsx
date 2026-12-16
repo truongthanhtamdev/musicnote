@@ -42,7 +42,7 @@ export default async function PayrollPage({
     <div className="space-y-5">
       <PageHeader
         title="Chấm công / Tính lương"
-        subtitle={`Lương = số buổi "Đã dạy" × đơn giá/buổi, cộng số buổi học thử × ${formatVND(TRIAL_SESSION_RATE)}/buổi (không theo đơn giá thường), trừ các buổi điểm danh bù vượt hạn mức ${quota} lần/kỳ, cộng thêm thưởng/tip nếu có.`}
+        subtitle={`Lương = số buổi "Đã dạy" × đơn giá/buổi, cộng số buổi học thử × ${formatVND(TRIAL_SESSION_RATE)}/buổi (không theo đơn giá thường), trừ các buổi điểm danh bù quá 48h hoặc vượt ${quota} tiết/tháng, cộng thêm thưởng/tip nếu có.`}
       />
 
       <Card>
