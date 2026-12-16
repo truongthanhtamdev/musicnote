@@ -10,6 +10,7 @@ import {
   questsFor,
   type KpiEvent,
   type StaffScore,
+  type TrackStat,
 } from "@/lib/thi-dua";
 import { Avatar, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import KpiForm from "./kpi-form";
@@ -87,7 +88,6 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
   const monthLabel = `tháng ${Number(board.month.slice(5, 7))}/${board.month.slice(0, 4)}`;
   const prevMonth = monthRangeOf(board.from, -1).from.slice(0, 7);
   const nextMonth = monthRangeOf(board.from, 1).from.slice(0, 7);
-  const teamPct = pct(team.revenue, config.target);
   const leader = board.staff[0];
   const ahead = me && me.rank > 1 ? board.staff[me.rank - 2] : null;
 
@@ -128,87 +128,25 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
       <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr] lg:items-start">
         {/* ------------------------------ Cả team ------------------------------ */}
         <Card>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <h2 className="font-semibold text-ink-900">
-              🎯 Doanh số khách mới cả team · mục tiêu {formatVND(config.target)}
-            </h2>
-            {team.pct > 0 && (
-              <span className="rounded-full bg-mint-50 text-mint-700 text-xs font-bold px-2.5 py-1">
-                ✅ Đang được thưởng {team.pct}%
-              </span>
-            )}
-            {team.nextTier && (
-              <span className="rounded-full bg-amber-50 text-amber-700 text-xs font-bold px-2.5 py-1">
-                🎁 Vượt {million(team.nextTier.at)} → thưởng thêm {team.nextTier.pct}%
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-baseline gap-x-2 mt-2">
-            <span className="text-3xl font-extrabold tracking-tight tabular">{formatVND(team.revenue)}</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold text-ink-900">🎯 Doanh số khách mới cả team</h2>
             <span className="text-sm text-ink-500">
-              · {teamPct}%
-              {team.expectedByToday != null && (
+              Tổng <b className="text-ink-900 tabular">{formatVND(team.revenue)}</b>
+              {team.pool > 0 && (
                 <>
-                  {" "}
-                  · đúng tiến độ hôm nay cần {million(team.expectedByToday)} →{" "}
-                  {team.revenue >= team.expectedByToday ? (
-                    <b className="text-mint-600">vượt {million(team.revenue - team.expectedByToday)}</b>
-                  ) : (
-                    <b className="text-coral-600">thiếu {million(team.expectedByToday - team.revenue)}</b>
-                  )}
+                  {" "}· thưởng team tạm tính <b className="text-mint-700 tabular">{formatVND(team.pool)}</b>
                 </>
               )}
             </span>
           </div>
-
-          {/* Thanh tiến độ có vạch ở từng mốc thưởng. */}
-          <div className="relative mt-3 h-4 rounded-full bg-ivory-200 overflow-hidden">
-            <div
-              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-mint-600 to-mint-500"
-              style={{ width: `${Math.min(100, teamPct)}%` }}
-            />
-            {config.tiers.map((t) => (
-              <div
-                key={t.at}
-                className="absolute inset-y-0 w-0.5 bg-ink-900/40"
-                style={{ left: `${Math.min(99.5, pct(t.at, config.target))}%` }}
-              />
+          <p className="mt-1 text-xs text-ink-500">
+            Hai mảng tính <b>riêng</b>: mỗi mảng có mục tiêu và mốc thưởng riêng, thưởng của mảng nào chia theo phần
+            doanh số mỗi người mang về trong mảng đó.
+          </p>
+          <div className="mt-3 space-y-3">
+            {team.tracks.map((t) => (
+              <TrackBlock key={t.key} t={t} />
             ))}
-          </div>
-          <div className="relative h-5 mt-1 text-[11px] text-ink-500">
-            {config.tiers.map((t) => (
-              <span
-                key={t.at}
-                className="absolute -translate-x-full whitespace-nowrap font-semibold"
-                style={{ left: `${Math.min(100, pct(t.at, config.target))}%` }}
-              >
-                {million(t.at)} · +{t.pct}%
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-3 rounded-xl bg-ivory-100 px-4 py-3 text-sm">
-            {team.pct > 0 && (
-              <span className="block">
-                💰 Thưởng team tạm tính: <b className="tabular">{formatVND(team.pool)}</b> ({team.pct}% doanh số khách
-                mới), chia theo phần doanh số mỗi người mang về.
-              </span>
-            )}
-            {team.nextTier ? (
-              <span className="block">
-                Còn <b className="tabular">{formatVND(team.nextTier.at - team.revenue)}</b> nữa là cả team được thưởng
-                thêm <b>{team.nextTier.pct}%</b> (lên {team.pct + team.nextTier.pct}% doanh số khách mới).
-              </span>
-            ) : (
-              team.pct === 0 && <span className="block">Chưa đặt mốc thưởng nào.</span>
-            )}
-            {team.unassigned > 0 && (
-              <span className="block text-xs text-ink-500 mt-1">
-                Trong đó {formatVND(team.unassigned)} từ lớp chưa gắn người đặt hẹn — vẫn tính cho team, nhưng chưa
-                tính cho riêng ai.
-              </span>
-            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3">
@@ -263,7 +201,7 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
               </div>
               <div className="rounded-xl bg-white/10 px-3 py-2">
                 <div className="text-xs text-navy-200">Thưởng team tạm tính</div>
-                {team.pct > 0 ? (
+                {team.pool > 0 ? (
                   <b className="text-base tabular">{million(me.bonus)}</b>
                 ) : (
                   <b className="text-sm">Chưa tới mốc</b>
@@ -537,6 +475,98 @@ export default async function ThiDuaPage({ searchParams }: { searchParams: Promi
           <KpiForm config={config} />
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Một mảng (Âm nhạc / Tiếng Việt): doanh số, thanh tiến độ có vạch mốc thưởng, thưởng tạm tính. */
+function TrackBlock({ t }: { t: TrackStat }) {
+  const p = pct(t.revenue, t.target);
+  return (
+    <div className="rounded-2xl border border-navy-100 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="font-semibold text-ink-900">
+          {t.key === "vi" ? "📚" : "🎵"} {t.label} · mục tiêu {formatVND(t.target)}
+        </h3>
+        <div className="flex flex-wrap gap-1.5">
+          {t.pct > 0 && (
+            <span className="rounded-full bg-mint-50 text-mint-700 text-xs font-bold px-2.5 py-1">
+              ✅ Đang được thưởng {t.pct}%
+            </span>
+          )}
+          {t.nextTier && (
+            <span className="rounded-full bg-amber-50 text-amber-700 text-xs font-bold px-2.5 py-1">
+              🎁 Vượt {million(t.nextTier.at)} → thưởng thêm {t.nextTier.pct}%
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-baseline gap-x-2 mt-1.5">
+        <span className="text-2xl font-extrabold tracking-tight tabular">{formatVND(t.revenue)}</span>
+        <span className="text-sm text-ink-500">
+          · {p}% · {t.newCustomers} khách mới
+          {t.expectedByToday != null && (
+            <>
+              {" "}
+              · đúng tiến độ hôm nay cần {million(t.expectedByToday)} →{" "}
+              {t.revenue >= t.expectedByToday ? (
+                <b className="text-mint-600">vượt {million(t.revenue - t.expectedByToday)}</b>
+              ) : (
+                <b className="text-coral-600">thiếu {million(t.expectedByToday - t.revenue)}</b>
+              )}
+            </>
+          )}
+        </span>
+      </div>
+
+      <div className="relative mt-2.5 h-3.5 rounded-full bg-ivory-200 overflow-hidden">
+        <div
+          className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r ${
+            t.key === "vi" ? "from-sky-600 to-sky-500" : "from-mint-600 to-mint-500"
+          }`}
+          style={{ width: `${Math.min(100, p)}%` }}
+        />
+        {t.tiers.map((x) => (
+          <div
+            key={x.at}
+            className="absolute inset-y-0 w-0.5 bg-ink-900/40"
+            style={{ left: `${Math.min(99.5, pct(x.at, t.target))}%` }}
+          />
+        ))}
+      </div>
+      <div className="relative h-5 mt-1 text-[11px] text-ink-500">
+        {t.tiers.map((x) => (
+          <span
+            key={x.at}
+            className="absolute -translate-x-full whitespace-nowrap font-semibold"
+            style={{ left: `${Math.min(100, pct(x.at, t.target))}%` }}
+          >
+            {million(x.at)} · +{x.pct}%
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-2 rounded-xl bg-ivory-100 px-3.5 py-2.5 text-sm">
+        {t.pct > 0 && (
+          <span className="block">
+            💰 Thưởng {t.label} tạm tính: <b className="tabular">{formatVND(t.pool)}</b> ({t.pct}% doanh số khách mới).
+          </span>
+        )}
+        {t.nextTier ? (
+          <span className="block">
+            Còn <b className="tabular">{formatVND(t.nextTier.at - t.revenue)}</b> nữa là được thưởng thêm{" "}
+            <b>{t.nextTier.pct}%</b> (lên {t.pct + t.nextTier.pct}%).
+          </span>
+        ) : (
+          t.pct === 0 && <span className="block">Chưa đặt mốc thưởng nào.</span>
+        )}
+        {t.unassigned > 0 && (
+          <span className="block text-xs text-ink-500 mt-1">
+            Trong đó {formatVND(t.unassigned)} từ lớp chưa gắn người đặt hẹn — vẫn tính cho team, chưa tính cho riêng ai.
+          </span>
+        )}
+      </div>
     </div>
   );
 }

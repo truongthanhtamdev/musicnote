@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { saveKpiConfigAction } from "@/actions/settings";
 import type { FormState } from "@/actions/teachers";
-import type { KpiConfig } from "@/lib/thi-dua";
+import type { KpiConfig, KpiTier } from "@/lib/thi-dua";
 import { btn, field, label } from "@/components/ui";
 
 const initialState: FormState = {};
@@ -15,60 +15,16 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
     saveKpiConfigAction,
     initialState,
   );
-  const rows = [0, 1, 2].map((i) => config.tiers[i]);
 
   return (
     <form action={formAction} className="space-y-4 max-w-2xl">
-      <div>
-        <label className={label} htmlFor="kpi-target">
-          Mục tiêu doanh số khách mới cả team mỗi tháng (triệu đồng)
-        </label>
-        <div className="w-40">
-          <input
-            id="kpi-target"
-            name="target"
-            inputMode="decimal"
-            defaultValue={toMillion(config.target)}
-            className={`${field} tabular`}
-            required
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <span className={label}>
-          Mốc thưởng cho cả team — vượt mốc nào cộng thêm % mốc đó (để trống mốc không dùng)
-        </span>
-        {rows.map((t, i) => (
-          <div
-            key={i}
-            className="flex flex-wrap items-center gap-2 text-sm text-ink-700"
-          >
-            <span className="w-14 text-ink-500">Mốc {i + 1}</span>
-            <span>Vượt</span>
-            <span className="w-28">
-              <input
-                name={`tier${i + 1}_at`}
-                inputMode="decimal"
-                defaultValue={t ? toMillion(t.at) : ""}
-                aria-label={`Mốc ${i + 1}: doanh số (triệu)`}
-                className={`${field} tabular`}
-              />
-            </span>
-            <span>triệu → thưởng thêm</span>
-            <span className="w-20">
-              <input
-                name={`tier${i + 1}_pct`}
-                inputMode="decimal"
-                defaultValue={t ? String(t.pct) : ""}
-                aria-label={`Mốc ${i + 1}: % thưởng`}
-                className={`${field} tabular`}
-              />
-            </span>
-            <span>% doanh số</span>
-          </div>
-        ))}
-      </div>
+      <TrackFields
+        title="🎵 Âm nhạc (Guitar, Piano, Violin, Sax, Thanh nhạc… mọi môn trừ Tiếng Việt)"
+        prefix=""
+        target={config.target}
+        tiers={config.tiers}
+      />
+      <TrackFields title="📚 Tiếng Việt" prefix="vi_" target={config.vi.target} tiers={config.vi.tiers} />
 
       <div className="flex flex-wrap items-end gap-3">
         <div>
@@ -125,5 +81,69 @@ export default function KpiForm({ config }: { config: KpiConfig }) {
         {pending ? "Đang lưu..." : "Lưu mục tiêu"}
       </button>
     </form>
+  );
+}
+
+/** Mục tiêu + 3 mốc thưởng của một mảng. Mảng Tiếng Việt dùng tiền tố "vi_" cho tên ô. */
+function TrackFields({
+  title,
+  prefix,
+  target,
+  tiers,
+}: {
+  title: string;
+  prefix: string;
+  target: number;
+  tiers: KpiTier[];
+}) {
+  const rows = [0, 1, 2].map((i) => tiers[i]);
+  return (
+    <fieldset className="rounded-2xl border border-navy-100 p-4 space-y-3">
+      <legend className="px-1 text-sm font-bold text-ink-900">{title}</legend>
+      <div>
+        <label className={label} htmlFor={`${prefix}kpi-target`}>
+          Mục tiêu doanh số khách mới mỗi tháng (triệu đồng)
+        </label>
+        <div className="w-40">
+          <input
+            id={`${prefix}kpi-target`}
+            name={`${prefix}target`}
+            inputMode="decimal"
+            defaultValue={toMillion(target)}
+            className={`${field} tabular`}
+            required
+          />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <span className={label}>Mốc thưởng — vượt mốc nào cộng thêm % mốc đó (để trống mốc không dùng)</span>
+        {rows.map((t, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2 text-sm text-ink-700">
+            <span className="w-14 text-ink-500">Mốc {i + 1}</span>
+            <span>Vượt</span>
+            <span className="w-28">
+              <input
+                name={`${prefix}tier${i + 1}_at`}
+                inputMode="decimal"
+                defaultValue={t ? toMillion(t.at) : ""}
+                aria-label={`Mốc ${i + 1}: doanh số (triệu)`}
+                className={`${field} tabular`}
+              />
+            </span>
+            <span>triệu → thưởng thêm</span>
+            <span className="w-20">
+              <input
+                name={`${prefix}tier${i + 1}_pct`}
+                inputMode="decimal"
+                defaultValue={t ? String(t.pct) : ""}
+                aria-label={`Mốc ${i + 1}: % thưởng`}
+                className={`${field} tabular`}
+              />
+            </span>
+            <span>% doanh số</span>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }

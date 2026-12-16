@@ -147,19 +147,28 @@ export async function saveKpiConfigAction(
   const target = million("target");
   if (!Number.isFinite(target) || target <= 0) return { error: "Nhập mục tiêu doanh số (triệu đồng)" };
 
-  const tiers: KpiTier[] = [];
-  for (const i of [1, 2, 3]) {
-    const atRaw = String(formData.get(`tier${i}_at`) ?? "").trim();
-    const pctRaw = String(formData.get(`tier${i}_pct`) ?? "").trim();
-    if (!atRaw && !pctRaw) continue;
-    const at = million(`tier${i}_at`);
-    const pct = Number(pctRaw.replace(",", "."));
-    if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(pct) || pct <= 0 || pct > 100) {
-      return { error: `Mốc ${i}: nhập đủ số triệu và % thưởng (0–100)` };
+  // Hai mảng tính riêng: Âm nhạc (ô không tiền tố) và Tiếng Việt (tiền tố "vi_").
+  const readTiers = (prefix: string, name: string): KpiTier[] | string => {
+    const out: KpiTier[] = [];
+    for (const i of [1, 2, 3]) {
+      const atRaw = String(formData.get(`${prefix}tier${i}_at`) ?? "").trim();
+      const pctRaw = String(formData.get(`${prefix}tier${i}_pct`) ?? "").trim();
+      if (!atRaw && !pctRaw) continue;
+      const at = million(`${prefix}tier${i}_at`);
+      const pct = Number(pctRaw.replace(",", "."));
+      if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(pct) || pct <= 0 || pct > 100) {
+        return `${name} — mốc ${i}: nhập đủ số triệu và % thưởng (0–100)`;
+      }
+      out.push({ at: Math.round(at * 1_000_000), pct });
     }
-    tiers.push({ at: Math.round(at * 1_000_000), pct });
-  }
-  tiers.sort((a, b) => a.at - b.at);
+    return out.sort((a, b) => a.at - b.at);
+  };
+  const tiers = readTiers("", "Âm nhạc");
+  if (typeof tiers === "string") return { error: tiers };
+  const viTarget = million("vi_target");
+  if (!Number.isFinite(viTarget) || viTarget <= 0) return { error: "Nhập mục tiêu doanh số Tiếng Việt (triệu đồng)" };
+  const viTiers = readTiers("vi_", "Tiếng Việt");
+  if (typeof viTiers === "string") return { error: viTiers };
 
   const fundPct = Number(String(formData.get("fund_pct") ?? "0").replace(",", ".") || 0);
   if (!Number.isFinite(fundPct) || fundPct < 0 || fundPct > 100) return { error: "% quỹ team phải từ 0 đến 100" };
@@ -171,14 +180,23 @@ export async function saveKpiConfigAction(
     return { error: "Số clip mỗi tuần phải là số nguyên từ 0 đến 50" };
   }
 
-  const cfg = { target: Math.round(target * 1_000_000), tiers, fundPct, fundStart, clipsPerWeek };
+  const cfg = {
+    target: Math.round(target * 1_000_000),
+    tiers,
+    vi: { target: Math.round(viTarget * 1_000_000), tiers: viTiers },
+    fundPct,
+    fundStart,
+    clipsPerWeek,
+  };
   setKpiConfig(cfg);
   logAudit(
     session,
     "luong",
-    `Đổi KPI team: mục tiêu ${formatVND(cfg.target)}; ${
-      tiers.map((t) => `vượt ${formatVND(t.at)} thưởng thêm ${t.pct}%`).join(", ") || "không có mốc thưởng"
-    }; quỹ team ${fundPct}% từ tháng ${fundStart}; ${clipsPerWeek} clip/tuần`
+    `Đổi KPI team: Âm nhạc mục tiêu ${formatVND(cfg.target)} (${
+      tiers.map((t) => `vượt ${formatVND(t.at)} +${t.pct}%`).join(", ") || "không mốc"
+    }); Tiếng Việt mục tiêu ${formatVND(cfg.vi.target)} (${
+      viTiers.map((t) => `vượt ${formatVND(t.at)} +${t.pct}%`).join(", ") || "không mốc"
+    }); quỹ team ${fundPct}% từ tháng ${fundStart}; ${clipsPerWeek} clip/tuần`
   );
   revalidatePath("/admin/thi-dua");
   return { success: true };

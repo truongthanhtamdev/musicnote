@@ -14,7 +14,7 @@
 import { db } from "./db";
 import { getSetting, setSetting } from "./queries";
 import { CARE_UNREACHED } from "./care";
-import { localFromSqlUtc, monthRangeOf, todayISO, toISODate } from "./format";
+import { foldVietnamese, localFromSqlUtc, monthRangeOf, todayISO, toISODate } from "./format";
 
 /* ------------------------------- Cấu hình -------------------------------- */
 
@@ -26,10 +26,12 @@ export interface KpiTier {
 }
 
 export interface KpiConfig {
-  /** Mục tiêu doanh số khách mới cả team trong tháng. */
+  /** Mục tiêu doanh số khách mới mảng ÂM NHẠC trong tháng (mọi môn trừ Tiếng Việt). */
   target: number;
-  /** Các mốc thưởng, tăng dần. Vượt mốc nào thì cộng thêm % của mốc đó. */
+  /** Các mốc thưởng mảng âm nhạc, tăng dần. Vượt mốc nào thì cộng thêm % của mốc đó. */
   tiers: KpiTier[];
+  /** Mảng TIẾNG VIỆT tính riêng: mục tiêu + mốc thưởng của riêng nó. */
+  vi: { target: number; tiers: KpiTier[] };
   /** % doanh số khách mới mỗi tháng góp vào quỹ team (ăn uống, đi chơi). 0 = không có quỹ. */
   fundPct: number;
   /** Quỹ bắt đầu tích luỹ từ tháng nào (YYYY-MM). */
@@ -54,10 +56,31 @@ export const DEFAULT_KPI: KpiConfig = {
     { at: 100_000_000, pct: 1 },
     { at: 300_000_000, pct: 2 },
   ],
+  vi: {
+    target: 210_000_000,
+    tiers: [
+      { at: 70_000_000, pct: 1 },
+      { at: 210_000_000, pct: 2 },
+    ],
+  },
   fundPct: 2,
   fundStart: "2026-12",
   clipsPerWeek: 3,
 };
+
+/** Hai mảng tính thưởng riêng: Tiếng Việt và Âm nhạc (mọi môn còn lại). */
+export type TrackKey = "music" | "vi";
+export const TRACK_LABEL: Record<TrackKey, string> = { music: "Âm nhạc", vi: "Tiếng Việt" };
+export function trackOf(subject: string | null | undefined): TrackKey {
+  return foldVietnamese(subject ?? "").replace(/\s+/g, " ").trim() === "tieng viet" ? "vi" : "music";
+}
+
+function parseTiers(raw: unknown): KpiTier[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((t) => ({ at: Number(t?.at), pct: Number(t?.pct) }))
+    .filter((t) => Number.isFinite(t.at) && t.at > 0 && Number.isFinite(t.pct) && t.pct > 0)
+    .sort((a, b) => a.at - b.at);
+}
 
 export function getKpiConfig(): KpiConfig {
   const raw = getSetting(CONFIG_KEY);
@@ -65,15 +88,17 @@ export function getKpiConfig(): KpiConfig {
   try {
     const v = JSON.parse(raw) as Partial<KpiConfig>;
     const target = Number(v.target);
-    const tiers = (Array.isArray(v.tiers) ? v.tiers : [])
-      .map((t) => ({ at: Number(t?.at), pct: Number(t?.pct) }))
-      .filter((t) => Number.isFinite(t.at) && t.at > 0 && Number.isFinite(t.pct) && t.pct > 0)
-      .sort((a, b) => a.at - b.at);
+    const tiers = parseTiers(v.tiers);
+    const viTarget = Number(v.vi?.target);
     const fundPct = Number(v.fundPct);
     const clips = Number(v.clipsPerWeek);
     return {
       target: Number.isFinite(target) && target > 0 ? target : DEFAULT_KPI.target,
       tiers,
+      // Cấu hình lưu trước khi tách mảng Tiếng Việt chưa có `vi` → dùng mặc định.
+      vi: v.vi
+        ? { target: Number.isFinite(viTarget) && viTarget > 0 ? viTarget : DEFAULT_KPI.vi.target, tiers: parseTiers(v.vi.tiers) }
+        : DEFAULT_KPI.vi,
       fundPct: Number.isFinite(fundPct) && fundPct >= 0 && fundPct <= 100 ? fundPct : DEFAULT_KPI.fundPct,
       clipsPerWeek: Number.isInteger(clips) && clips >= 0 && clips <= 50 ? clips : DEFAULT_KPI.clipsPerWeek,
       fundStart: typeof v.fundStart === "string" && /^\d{4}-\d{2}$/.test(v.fundStart) ? v.fundStart : DEFAULT_KPI.fundStart,
@@ -199,12 +224,10 @@ export interface ThiDuaBoard {
     trialWins: number;
     booked: number;
     trials: number;
-    /** Các mốc đã vượt (cộng dồn %). */
-    reached: KpiTier[];
-    /** Tổng % thưởng team đang được hưởng. */
-    pct: number;
-    nextTier: KpiTier | null;
+    /** Tổng thưởng team của cả hai mảng. */
     pool: number;
+    /** Từng mảng (Âm nhạc, Tiếng Việt) tính mục tiêu và mốc thưởng riêng. */
+    tracks: TrackStat[];
   };
   fund: {
     pct: number;
@@ -221,6 +244,24 @@ export interface ThiDuaBoard {
   feed: KpiEvent[];
   /** Mọi khoản thu trong tháng của khách trung tâm, để soi từng bill tính vào doanh số. */
   bills: BillRow[];
+}
+
+export interface TrackStat {
+  key: TrackKey;
+  label: string;
+  target: number;
+  tiers: KpiTier[];
+  revenue: number;
+  /** Phần doanh số từ lớp chưa gắn người đặt hẹn. */
+  unassigned: number;
+  expectedByToday: number | null;
+  newCustomers: number;
+  /** Các mốc đã vượt (cộng dồn %). */
+  reached: KpiTier[];
+  /** Tổng % thưởng mảng này đang được hưởng. */
+  pct: number;
+  nextTier: KpiTier | null;
+  pool: number;
 }
 
 export interface BillRow {
@@ -564,10 +605,42 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
 
   const teamRevenue = wins.reduce((s, w) => s + w.amount, 0);
   const attributed = wins.filter((w) => w.staffId != null).reduce((s, w) => s + w.amount, 0);
-  const reached = config.tiers.filter((t) => teamRevenue >= t.at);
-  const teamPct = reached.reduce((s, t) => s + t.pct, 0);
-  const nextTier = config.tiers.find((t) => teamRevenue < t.at) ?? null;
-  const pool = Math.round((teamRevenue * teamPct) / 100);
+
+  const [ty, tm] = to.split("-").map(Number);
+  const daysInMonth = new Date(ty, tm, 0).getDate();
+  const dayOfMonth = Number(today.slice(8, 10));
+
+  // Mỗi mảng có mục tiêu + mốc thưởng riêng; thưởng của mảng chia theo phần
+  // doanh số mỗi người mang về TRONG mảng đó.
+  const tracks: TrackStat[] = (["music", "vi"] as TrackKey[]).map((key) => {
+    const cfg = key === "vi" ? config.vi : { target: config.target, tiers: config.tiers };
+    const tw = wins.filter((w) => trackOf(w.cls.subject) === key);
+    const revenue = tw.reduce((s, w) => s + w.amount, 0);
+    const reached = cfg.tiers.filter((t) => revenue >= t.at);
+    const pct = reached.reduce((s, t) => s + t.pct, 0);
+    return {
+      key,
+      label: TRACK_LABEL[key],
+      target: cfg.target,
+      tiers: cfg.tiers,
+      revenue,
+      unassigned: tw.filter((w) => w.staffId == null).reduce((s, w) => s + w.amount, 0),
+      expectedByToday: isCurrentMonth ? Math.round((cfg.target * dayOfMonth) / daysInMonth) : null,
+      newCustomers: tw.length,
+      reached,
+      pct,
+      nextTier: cfg.tiers.find((t) => revenue < t.at) ?? null,
+      pool: Math.round((revenue * pct) / 100),
+    };
+  });
+  const pool = tracks.reduce((s, t) => s + t.pool, 0);
+  const bonusOf = (id: number) =>
+    tracks.reduce((sum, t) => {
+      const tw = wins.filter((w) => trackOf(w.cls.subject) === t.key);
+      const att = tw.filter((w) => w.staffId != null).reduce((s, w) => s + w.amount, 0);
+      const mine = tw.filter((w) => w.staffId === id).reduce((s, w) => s + w.amount, 0);
+      return sum + (att > 0 ? (t.pool * mine) / att : 0);
+    }, 0);
 
   // Quỹ team: góp đều mỗi tháng từ tháng bắt đầu tới nay, trừ đi khoản đã chi.
   const thisMonthKey = today.slice(0, 7);
@@ -604,7 +677,7 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
       clips: mine.filter((e) => e.kind === "clip").length,
       clipsWeek: isCurrentMonth ? clipWeekProgress(id).count : 0,
       share,
-      bonus: Math.round(pool * share),
+      bonus: Math.round(bonusOf(id)),
       streak: isCurrentMonth ? streakOf(activeDays.get(id) ?? new Set(), today) : 0,
       badges: [],
     };
@@ -640,10 +713,6 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
     ];
   }
 
-  const [ty, tm] = to.split("-").map(Number);
-  const daysInMonth = new Date(ty, tm, 0).getDate();
-  const dayOfMonth = Number(today.slice(8, 10));
-
   return {
     month,
     from,
@@ -654,15 +723,13 @@ export function getThiDuaBoard(monthISO?: string): ThiDuaBoard {
     team: {
       revenue: teamRevenue,
       unassigned: teamRevenue - attributed,
-      expectedByToday: isCurrentMonth ? Math.round((config.target * dayOfMonth) / daysInMonth) : null,
+      expectedByToday: isCurrentMonth ? Math.round(((config.target + config.vi.target) * dayOfMonth) / daysInMonth) : null,
       newCustomers: wins.length,
       trialWins: wins.filter((w) => triedKeys.has(w.key)).length,
       booked: events.filter((e) => e.kind === "book").length,
       trials: events.filter((e) => e.kind === "trial").length,
-      reached,
-      pct: teamPct,
-      nextTier,
       pool,
+      tracks,
     },
     fund: {
       pct: config.fundPct,
