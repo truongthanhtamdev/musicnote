@@ -180,6 +180,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
               {LANGUAGE_LABELS[cls.language]}
               <span className="text-ink-300">·</span>
               {SOURCE_LABELS[cls.source]}
+              {progress && (
+                <>
+                  <span className="text-ink-300">·</span>
+                  <span className="rounded-md bg-navy-700 px-1.5 py-0.5 text-xs font-bold text-white">
+                    Khóa {progress.courseCount || 1}
+                  </span>
+                  <span className="tabular">
+                    Buổi {progress.used}/{progress.total}
+                  </span>
+                </>
+              )}
               {cls.country && (
                 <>
                   <span className="text-ink-300">·</span>
