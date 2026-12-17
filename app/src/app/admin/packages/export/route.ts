@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getTuitionStatusForClasses } from "@/lib/queries";
-import { formatClassSchedule, MANAGE_ROLES } from "@/lib/types";
+import { classStage, formatClassSchedule, MANAGE_ROLES } from "@/lib/types";
 import { todayISO } from "@/lib/format";
 import { filterPackageRows, listPackageRows, type PackageSP } from "../filters";
 
@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
     teacherId: searchParams.get("teacherId") || undefined,
     pkg: searchParams.get("pkg") || undefined,
     remaining: searchParams.get("remaining") || undefined,
+    over: searchParams.get("over") || undefined,
   };
   const rows = filterPackageRows(listPackageRows(), sp);
   const tuition = getTuitionStatusForClasses(rows.map((r) => r.cls));
@@ -36,12 +37,15 @@ export async function GET(req: NextRequest) {
     "Bo mon",
     "Giao vien",
     "Lich hoc",
+    "Khoa",
     "Goi hoc (tiet)",
     "Da hoc",
     "Con lai",
+    "Hoc vuot",
     "Da thu (VND)",
     "Con thieu (VND)",
     "Trang thai",
+    "DONE",
   ];
 
   const lines = [header.join(",")];
@@ -56,20 +60,15 @@ export async function GET(req: NextRequest) {
         cell(cls.subject),
         cell(cls.teacher_name || "Chưa xếp GV"),
         cell(formatClassSchedule(cls)),
+        progress ? progress.courseCount || 1 : "",
         progress ? progress.total : cell("Chưa có gói"),
         progress ? progress.used : "",
         progress ? progress.remaining : "",
+        progress ? Math.max(0, progress.used - progress.total) : "",
         owed?.paid ?? 0,
         owed?.outstanding ?? 0,
-        cell(
-          !progress
-            ? "Chưa có gói"
-            : progress.remaining === 0
-              ? "Hết gói"
-              : progress.remaining <= 5
-                ? "Sắp hết gói"
-                : "Bình thường"
-        ),
+        cell(classStage(cls.stage).label),
+        cls.stage === "done" ? "x" : "",
       ].join(",")
     );
   }

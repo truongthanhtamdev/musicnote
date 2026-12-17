@@ -3,12 +3,13 @@ import { requireRole } from "@/lib/guard";
 import { listTeachers } from "@/lib/queries";
 import { filterPackageRows, listPackageRows, type PackageSP } from "./filters";
 import { AutoSubmitSelect } from "./auto-submit-select";
+import DoneCheckbox from "./done-checkbox";
+import ClassStatusBadge from "../classes/status-badge";
 import { PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, formatClassSchedule, MANAGE_ROLES } from "@/lib/types";
 import { IconDownload, IconPackage, IconSearch, SubjectIcon } from "@/components/icons";
 import {
   Avatar,
   Card,
-  DetailLink,
   EmptyState,
   MetricCard,
   PageHeader,
@@ -74,7 +75,8 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining);
+  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over);
+  const overCount = all.filter((r) => r.progress!.used > r.progress!.total).length;
   const exportQuery = new URLSearchParams(
     Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]
   ).toString();
@@ -195,6 +197,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
               </Chip>
             ))}
             <span className="w-px h-5 bg-navy-100" aria-hidden="true" />
+            <Chip href={urlWith(sp, "over", sp.over ? null : "1")} active={!!sp.over}>
+              <span className={overCount ? "text-coral-600" : ""}>Học vượt ({overCount})</span>
+            </Chip>
             <Chip
               href={urlWith(sp, "pkg", sp.pkg === "none" ? null : "none")}
               active={sp.pkg === "none"}
@@ -229,17 +234,33 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                 <Th>Học viên</Th>
                 <Th>Bộ môn</Th>
                 <Th>Giáo viên</Th>
-                <Th>Gói học</Th>
-                <Th className="text-right">Đã học</Th>
-                <Th className="text-right">Còn lại</Th>
+                <Th className="text-center">Khóa</Th>
+                <Th className="text-right">Gói</Th>
+                <Th className="text-right">
+                  Số tiết
+                  <br />
+                  đã học
+                </Th>
+                <Th className="text-right">
+                  Số tiết
+                  <br />
+                  còn lại
+                </Th>
+                <Th className="text-right">
+                  Số tiết
+                  <br />
+                  học vượt
+                </Th>
                 <Th>Tiến độ</Th>
                 <Th>Trạng thái</Th>
-                <Th />
+                <Th className="text-center">DONE</Th>
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100">
               {rows.map(({ cls, progress }) => {
                 const tone = progress ? packageTone(progress.remaining) : "navy";
+                // Học quá số tiết của gói (chưa gia hạn) — cần thu thêm học phí.
+                const over = progress ? Math.max(0, progress.used - progress.total) : 0;
                 return (
                   <tr
                     key={cls.id}
@@ -251,13 +272,13 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                           : "bg-amber-50/40"
                     }
                   >
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <Link
                         href={`/admin/classes/${cls.id}`}
                         title="Mở hồ sơ học viên để điền gói học & học phí"
-                        className="flex items-center gap-2.5 group"
+                        className="flex items-center gap-2.5 group max-w-[240px]"
                       >
-                        <Avatar name={cls.student_name} className="w-8 h-8 text-[11px]" />
+                        <Avatar name={cls.student_name} className="w-8 h-8 text-[11px] shrink-0" />
                         <div className="min-w-0">
                           <p className="font-medium text-ink-900 group-hover:text-wood-700 truncate">
                             {cls.student_name}
@@ -269,23 +290,32 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                         </div>
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-ink-700">
+                    <td className="px-3 py-3 text-ink-700">
                       <span className="flex items-center gap-1.5">
                         <SubjectIcon subject={cls.subject} className="w-4 h-4 text-wood-500" />
                         {cls.subject}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-ink-700">
+                    <td className="px-3 py-3 text-ink-700 whitespace-nowrap">
                       {cls.teacher_name || <span className="text-amber-700">Chưa xếp GV</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-700 tabular whitespace-nowrap">
-                      {progress ? `Gói ${progress.total} tiết` : <span className="text-ink-400">–</span>}
+                    <td className="px-3 py-3 text-center">
+                      {progress ? (
+                        <span className="rounded-md bg-navy-700 px-1.5 py-0.5 text-xs font-bold text-white whitespace-nowrap">
+                          Khóa {progress.courseCount || 1}
+                        </span>
+                      ) : (
+                        <span className="text-ink-400">–</span>
+                      )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular text-ink-900 font-medium">
+                    <td className="px-3 py-3 text-right text-ink-700 tabular whitespace-nowrap">
+                      {progress ? `${progress.total} tiết` : <span className="text-ink-400">–</span>}
+                    </td>
+                    <td className="px-3 py-3 text-right tabular text-ink-900 font-medium">
                       {progress ? progress.used : "–"}
                     </td>
                     <td
-                      className={`px-4 py-3 text-right tabular font-semibold ${
+                      className={`px-3 py-3 text-right tabular font-semibold ${
                         tone === "coral"
                           ? "text-coral-600"
                           : tone === "amber"
@@ -295,7 +325,13 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                     >
                       {progress ? progress.remaining : "–"}
                     </td>
-                    <td className="px-4 py-3 min-w-[140px]">
+                    <td
+                      className={`px-3 py-3 text-right tabular font-bold ${over > 0 ? "text-coral-600" : "text-ink-300"}`}
+                      title={over > 0 ? `Đã học vượt ${over} tiết so với gói — cần thu thêm học phí / gia hạn` : undefined}
+                    >
+                      {progress ? over : "–"}
+                    </td>
+                    <td className="px-3 py-3 min-w-[110px]">
                       {progress ? (
                         <ProgressBar
                           value={progress.used}
@@ -307,21 +343,22 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                         <span className="text-xs text-ink-400">Chưa đăng ký gói</span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      {!progress ? (
-                        <StatusChip tone="amber">Chưa có gói</StatusChip>
-                      ) : progress.remaining === 0 ? (
-                        <StatusChip tone="coral">Hết gói</StatusChip>
-                      ) : progress.remaining <= 5 ? (
-                        <StatusChip tone={tone}>Sắp hết gói</StatusChip>
-                      ) : (
-                        <StatusChip tone="mint">Bình thường</StatusChip>
+                    <td className="px-3 py-3">
+                      {/* Trạng thái theo bảng màu trung tâm (Đang học, chưa đóng HP…). */}
+                      <ClassStatusBadge stage={cls.stage} wrap />
+                      {!progress && (
+                        <span className="block mt-1">
+                          <StatusChip tone="amber">Chưa có gói</StatusChip>
+                        </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <DetailLink href={`/admin/classes/${cls.id}`}>
-                        {progress ? "Chi tiết" : "Điền gói"}
-                      </DetailLink>
+                    <td className="px-3 py-3 text-center">
+                      <DoneCheckbox
+                        classId={cls.id}
+                        done={cls.stage === "done"}
+                        remaining={progress?.remaining ?? 0}
+                        name={cls.student_name}
+                      />
                     </td>
                   </tr>
                 );

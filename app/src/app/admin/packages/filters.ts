@@ -13,6 +13,8 @@ export type PackageSP = {
   /** Số tiết của gói (20/50/100), hoặc "none" để xem các lớp chưa đăng ký gói. */
   pkg?: string;
   remaining?: string;
+  /** "1" = chỉ học viên đã học vượt số tiết của gói (cần thu thêm / gia hạn). */
+  over?: string;
   page?: string;
 };
 
@@ -49,6 +51,7 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
       if (!progress) return true;
       if (sp.pkg && !wantsNoPackage && String(progress.total) !== sp.pkg) return false;
       if (sp.remaining && progress.remaining > Number(sp.remaining)) return false;
+      if (sp.over && progress.used <= progress.total) return false;
       return true;
     })
     // Còn ít tiết nhất lên đầu vì đó là lớp cần gia hạn trước. Nhóm chưa có

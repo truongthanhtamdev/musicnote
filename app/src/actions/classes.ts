@@ -1011,6 +1011,7 @@ export async function setClassStageAction(
   revalidatePath("/admin/cham-khach");
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
+  revalidatePath("/admin/packages");
   revalidatePath("/admin");
   revalidatePath("/teacher");
   revalidatePath("/teacher/schedule");
