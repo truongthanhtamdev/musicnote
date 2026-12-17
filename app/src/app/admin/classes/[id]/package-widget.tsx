@@ -76,7 +76,14 @@ export default function PackageWidget({
 
   return (
     <div className="bg-white rounded-2xl border border-navy-100 p-4">
-      <h2 className="font-semibold text-ink-900 mb-3">Gói học &amp; học phí</h2>
+      <h2 className="font-semibold text-ink-900 mb-3 flex items-center gap-2">
+        Gói học &amp; học phí
+        {progress && (
+          <span className="rounded-lg bg-navy-700 px-2 py-0.5 text-xs font-bold text-white">
+            Khóa {progress.courseCount || 1}
+          </span>
+        )}
+      </h2>
 
       {progress ? (
         <div className="mb-4">
