@@ -1,5 +1,6 @@
 "use client";
 
+import { openZaloApp } from "@/lib/open-app";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatClassSchedule, type ClassRow } from "@/lib/types";
@@ -27,7 +28,7 @@ function OpenLink({ href, label, title, tone }: { href: string | null; label: st
       </span>
     );
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" title={title} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>
+    <a href={href} target="_blank" rel="noopener noreferrer" title={title} onClick={(e) => openZaloApp(e, href)} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>
       {label}
     </a>
   );

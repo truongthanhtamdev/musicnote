@@ -1,5 +1,6 @@
 "use client";
 
+import { openZaloApp } from "@/lib/open-app";
 import { useState } from "react";
 import type { BusySlotRow, ClassRow } from "@/lib/types";
 import { TeacherScheduleGrid } from "@/components/teacher-schedule-grid";
@@ -77,6 +78,7 @@ export default function TeacherDirectory({ teachers, subjects }: { teachers: Dir
                     href={t.zalo}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => openZaloApp(e, t.zalo!)}
                     className="rounded-xl bg-[#0068ff] hover:bg-[#0056d6] px-3.5 py-2 text-sm font-semibold text-white"
                   >
                     💬 Nhóm Zalo

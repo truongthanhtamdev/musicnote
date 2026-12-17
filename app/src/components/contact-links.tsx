@@ -1,3 +1,5 @@
+import { ZaloLink } from "./zalo-link";
+
 /**
  * SĐT khách kèm ba nút liên hệ nhanh: Gọi, Zalo, WhatsApp. Khách ở nước ngoài
  * hay dùng WhatsApp / Zalo hơn gọi thường; khách chưa kết bạn hay không vào
@@ -16,9 +18,9 @@ export function ContactLinks({ phone, className = "" }: { phone: string | null; 
       <a href={`tel:${raw}`} className="inline-flex items-center gap-1 text-sm font-semibold text-navy-700 hover:underline tabular">
         📞 {phone}
       </a>
-      <a href={`https://zalo.me/${zalo}`} target="_blank" rel="noopener noreferrer" className={`${chip} text-[#0068ff]`}>
+      <ZaloLink href={`https://zalo.me/${zalo}`} className={`${chip} text-[#0068ff]`}>
         Zalo
-      </a>
+      </ZaloLink>
       <a href={`https://wa.me/${intl}`} target="_blank" rel="noopener noreferrer" className={`${chip} text-[#128c4a]`}>
         WhatsApp
       </a>

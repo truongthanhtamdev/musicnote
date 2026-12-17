@@ -1,5 +1,6 @@
 "use client";
 
+import { openZaloApp } from "@/lib/open-app";
 import type { ReactNode } from "react";
 import { trackEvent } from "@/lib/analytics";
 
@@ -26,7 +27,10 @@ export function TrackedLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={() => trackEvent(event)}
+      onClick={(e) => {
+        trackEvent(event);
+        openZaloApp(e, href);
+      }}
       {...rest}
     >
       {children}

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { InAppBrowserBanner } from "@/components/in-app-browser-banner";
 import Script from "next/script";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -66,6 +67,7 @@ export default function RootLayout({
         <script id="ui-prefs" dangerouslySetInnerHTML={{ __html: UI_PREFS_SCRIPT }} />
         {children}
         <PwaRegister />
+        <InAppBrowserBanner />
         {GA_MEASUREMENT_ID && (
           <>
             {/* Thẻ nội tuyến chạy ngay lúc trình duyệt đọc HTML, nên window.gtag

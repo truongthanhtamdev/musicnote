@@ -25,6 +25,7 @@ import {
   CLASS_STAGES,
   DAY_LABELS,
   type ClassRow,
+  personKey,
   MANAGE_ROLES,
   canonicalSubject,
   canonicalCountry,
@@ -551,6 +552,36 @@ export async function updateClassAction(
 
   if (result.changes > 0) restartScheduleIfDayChanged(id, before, { scheduleType, dayOfWeek });
 
+  // Thông tin khách + link nhóm là của KHÁCH, không của riêng buổi: đồng bộ cho
+  // mọi buổi trong tuần của cùng khách, để giáo vụ, giáo viên và quản lý (ở bất
+  // kỳ buổi nào) đều thấy cùng một SĐT, phụ huynh, Facebook và nhóm lớp.
+  if (result.changes > 0) {
+    const fresh = getClass(id);
+    if (fresh) {
+      const siblings = sameCustomerClassIds(fresh).filter((x) => x !== id);
+      if (siblings.length) {
+        const ph = siblings.map(() => "?").join(",");
+        const teacherScope = isTeacher ? " AND teacher_id = ?" : "";
+        const scopeArgs = isTeacher ? [session.userId] : [];
+        db.prepare(
+          `UPDATE classes SET student_phone = ?, guardian_name = ?, facebook_url = ?, messenger_url = ?${
+            isTeacher ? "" : ", country = ?"
+          } WHERE id IN (${ph})${teacherScope}`
+        ).run(
+          ...([
+            fresh.student_phone,
+            fresh.guardian_name,
+            fresh.facebook_url,
+            fresh.messenger_url ?? null,
+            ...(isTeacher ? [] : [fresh.country ?? null]),
+            ...siblings,
+            ...scopeArgs,
+          ] as (string | number | null)[])
+        );
+      }
+    }
+  }
+
   if (result.changes === 0) {
     return { error: "Không tìm thấy lớp học hoặc bạn không có quyền sửa" };
   }
@@ -986,6 +1017,18 @@ export async function setClassStageAction(
   revalidatePath("/student");
 }
 
+/** Mọi dòng lớp của cùng khách, cùng môn (chung gói, hoặc cùng tên / tài khoản) — kể cả chính nó. */
+function sameCustomerClassIds(cls: ClassRow): number[] {
+  const ids = new Set(customerClassIds(cls.id));
+  ids.add(cls.id);
+  const key = personKey(cls);
+  for (const r of db
+    .prepare("SELECT id, student_name, student_user_id FROM classes WHERE subject = ? AND deleted_at IS NULL")
+    .all(cls.subject) as { id: number; student_name: string; student_user_id: number | null }[])
+    if (personKey(r) === key) ids.add(r.id);
+  return [...ids];
+}
+
 /**
  * Gắn / sửa link nhóm lớp (Messenger, Zalo) — người đặt hẹn lập nhóm cho khách
  * xong thì dán vào. Nhân viên đặt hẹn gắn được cho khách CỦA MÌNH dù chưa được
@@ -1002,15 +1045,7 @@ export async function setClassGroupLinkAction(classId: number, raw: string): Pro
   const url = value ? normalizeMeetingUrl(value) : null;
   if (value && !url) return { error: "Link chưa đúng — mở nhóm → Chia sẻ link nhóm → Sao chép rồi dán lại" };
 
-  const ids = new Set(customerClassIds(classId));
-  ids.add(classId);
-  for (const r of db
-    .prepare(
-      `SELECT id FROM classes WHERE student_name = ? AND subject = ? AND status <> 'ended'
-         AND coordinator_id IS ?`
-    )
-    .all(cls.student_name, cls.subject, cls.coordinator_id ?? null) as { id: number }[])
-    ids.add(r.id);
+  const ids = new Set(sameCustomerClassIds(cls));
   const up = db.prepare("UPDATE classes SET messenger_url = ? WHERE id = ?");
   db.transaction(() => ids.forEach((id) => up.run(url, id)))();
   logAudit(
@@ -1022,6 +1057,9 @@ export async function setClassGroupLinkAction(classId: number, raw: string): Pro
   revalidatePath("/admin/tao-lop");
   revalidatePath(`/admin/classes/${classId}`);
   revalidatePath("/teacher");
+  revalidatePath("/teacher/hoc-vien");
+  revalidatePath("/teacher/cap-nhat");
+  revalidatePath("/admin/bao-cao-tuan");
   return {};
 }
 

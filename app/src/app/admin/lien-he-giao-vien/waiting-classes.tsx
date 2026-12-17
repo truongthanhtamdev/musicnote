@@ -1,5 +1,6 @@
 "use client";
 
+import { openLink } from "@/lib/open-app";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { coordinatorAssignTeacherAction } from "@/actions/classes";
@@ -135,7 +136,7 @@ function WaitingCard({ item }: { item: WaitingItem }) {
                   } catch {
                     setMsg("Trình duyệt không cho chép tự động — bôi đen tin ở trên để chép");
                   }
-                  window.open(zaloOf(picked)!, "_blank", "noopener");
+                  openLink(zaloOf(picked)!);
                 }}
                 className="rounded-xl bg-[#0068ff] hover:bg-[#0056d6] px-3.5 py-2 text-sm font-semibold text-white"
               >
