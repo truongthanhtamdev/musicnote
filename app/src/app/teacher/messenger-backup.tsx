@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { confirmMessengerBackupAction } from "@/actions/attendance";
 import { IconChat } from "@/components/icons";
 import { btn } from "@/components/ui";
-import { openZaloApp } from "@/lib/open-app";
+import { openLink } from "@/lib/open-app";
 
 export interface BackupItem {
   key: string;
@@ -61,8 +61,9 @@ function BackupRow({ item }: { item: BackupItem }) {
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => {
-              void copy();
-              openZaloApp(e, item.messengerUrl!);
+              // Chép xong rồi mới mở nhóm (iPhone mở nhóm ngay trong tab này).
+              e.preventDefault();
+              void copy().finally(() => openLink(item.messengerUrl!));
             }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#A033FF] text-white px-3.5 py-2 text-sm font-semibold hover:brightness-110"
           >

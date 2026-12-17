@@ -30,13 +30,19 @@ export function SendToGroupPanel({
   const ref = useRef<HTMLTextAreaElement>(null);
   const app = messengerUrl ? (isZaloUrl(messengerUrl) ? "Zalo" : "Messenger") : null;
 
+  function fallbackCopy() {
+    ref.current?.select();
+    document.execCommand("copy");
+  }
+
   function send() {
-    // Chép tin trước (vẫn trong cú bấm của người dùng), rồi mới mở nhóm.
-    navigator.clipboard?.writeText(text).catch(() => {
-      ref.current?.select();
-      document.execCommand("copy");
-    });
-    if (messengerUrl) openLink(messengerUrl);
+    // Chép tin XONG rồi mới mở nhóm — iPhone mở nhóm ngay trong tab này, mở
+    // sớm quá thì tin chưa kịp vào bộ nhớ. Chép chỉ mất vài mili giây nên vẫn
+    // còn trong cú bấm, trình duyệt không chặn mở app.
+    const copyDone = navigator.clipboard
+      ? navigator.clipboard.writeText(text).catch(() => fallbackCopy())
+      : Promise.resolve(fallbackCopy());
+    if (messengerUrl) void copyDone.finally(() => openLink(messengerUrl));
     setSent(true);
     startTransition(() => confirmMessengerBackupAction(classId, sessionDate));
   }
