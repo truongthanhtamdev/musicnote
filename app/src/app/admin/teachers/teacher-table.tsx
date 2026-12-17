@@ -24,6 +24,13 @@ export interface TeacherLine {
   auto: { score: number | null; conv: number | null; trials: number; keep: number | null } | null;
 }
 
+/** "Dương Ngọc Thảo Vy" → { given: "Vy", family: "Dương Ngọc Thảo" } — người Việt gọi nhau bằng tên. */
+function splitName(name: string): { given: string; family: string } {
+  const parts = name.trim().split(/\s+/);
+  const given = parts.pop() ?? "";
+  return { given, family: parts.join(" ") };
+}
+
 /**
  * Danh sách giáo viên, lọc ngay trên máy khi gõ vào ô tìm.
  *
@@ -52,17 +59,29 @@ export default function TeacherTable({
   );
 
   const searching = q.trim() !== "";
+  // Xếp theo TÊN (chữ cuối) A→Z, không theo họ. Khi tìm: ai có tên bắt đầu bằng
+  // chữ vừa gõ lên đầu, rồi tới tên đệm / họ, cuối cùng là khớp email, SĐT, môn.
   const matched = useMemo(() => {
     const needle = foldVietnamese(q.trim());
-    if (!needle) return teachers;
-    return teachers.filter((_, i) => haystacks[i].includes(needle));
+    const key = (t: TeacherLine) => foldVietnamese(splitName(t.name).given);
+    const rank = (t: TeacherLine) => {
+      if (!needle) return 0;
+      if (key(t).startsWith(needle)) return 0;
+      if (foldVietnamese(t.name).split(/\s+/).some((w) => w.startsWith(needle))) return 1;
+      return 2;
+    };
+    return teachers
+      .filter((_, i) => !needle || haystacks[i].includes(needle))
+      .map((t) => ({ t, r: rank(t), k: key(t) }))
+      .sort((a, b) => a.r - b.r || a.k.localeCompare(b.k, "vi") || a.t.name.localeCompare(b.t.name, "vi"))
+      .map((x) => x.t);
   }, [teachers, haystacks, q]);
   // Giáo viên đã nghỉ gom xuống cuối, gập lại — chỉ hiện khi bấm mở hoặc khi tìm kiếm.
   const [showRetired, setShowRetired] = useState(false);
   const retired = teachers.filter((t) => !t.active);
   const rows = (searching || showRetired ? matched : matched.filter((t) => t.active))
     .slice()
-    .sort((a, b) => Number(b.active) - Number(a.active));
+    .sort((a, b) => Number(b.active) - Number(a.active)); // sort ổn định: giữ thứ tự theo tên
 
   return (
     <div>
@@ -72,7 +91,7 @@ export default function TeacherTable({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Tìm giáo viên theo tên, email, SĐT hoặc bộ môn..."
+          placeholder="Gõ tên giáo viên (VD: Vy, Hân…), email, SĐT hoặc bộ môn..."
           aria-label="Tìm giáo viên"
           className={`${field} pl-9`}
         />
@@ -104,35 +123,40 @@ export default function TeacherTable({
             {rows.map((t) => (
               <tr key={t.id} className="hover:bg-ivory-50">
                 {canScore && (
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 align-middle whitespace-nowrap">
                     <StarPicker teacherId={t.id} score={t.score} name={t.name} />
                     <span
-                      className="block text-[10px] text-ink-400 whitespace-nowrap"
+                      className="block text-[10px] text-ink-400"
                       title="Hệ thống tự chấm từ % chốt lớp mới (khách học thử với GV này rồi đóng tiền) và % giữ lớp cũ — để tham khảo"
                     >
-                      Hệ thống: {t.auto?.score ? `${t.auto.score}★` : "chưa đủ dữ liệu"}
-                      {t.auto?.conv != null ? ` · chốt ${t.auto.conv}%` : ""}
-                      {t.auto?.keep != null ? ` · giữ ${t.auto.keep}%` : ""}
+                      {t.auto?.score
+                        ? `HT ${t.auto.score}★${t.auto.conv != null ? ` · chốt ${t.auto.conv}%` : ""}${
+                            t.auto.keep != null ? ` · giữ ${t.auto.keep}%` : ""
+                          }`
+                        : "HT: chưa đủ dữ liệu"}
                     </span>
                   </td>
                 )}
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 align-middle">
                   <Link
                     href={`/admin/teachers/${t.id}`}
                     title="Xem lịch tuần & chi tiết giáo viên"
-                    className="flex items-center gap-2.5 font-medium text-ink-900 hover:text-wood-700 max-w-[190px]"
+                    className="flex items-center gap-2.5 text-ink-900 hover:text-wood-700 min-w-[170px]"
                   >
-                    <Avatar name={t.name} className="w-8 h-8 text-[11px] shrink-0" />
-                    {t.name}
+                    <Avatar name={t.name} className="w-9 h-9 text-[11px] shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-[15px] leading-tight">{splitName(t.name).given}</span>
+                      <span className="block text-xs text-ink-500 whitespace-nowrap">{t.name}</span>
+                    </span>
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-ink-600">
-                  <span className="block max-w-[190px] truncate" title={t.email}>
+                <td className="px-4 py-3 text-ink-600 align-middle">
+                  <span className="block max-w-[200px] truncate" title={t.email}>
                     {t.email}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-ink-600 tabular">{t.phone || "–"}</td>
-                <td className="px-4 py-3 text-ink-600">{t.subjects.join(", ") || "–"}</td>
+                <td className="px-4 py-3 text-ink-600 tabular whitespace-nowrap align-middle">{t.phone || "–"}</td>
+                <td className="px-4 py-3 text-ink-600 align-middle">{t.subjects.join(", ") || "–"}</td>
                 <td className="px-4 py-3 text-ink-600 whitespace-nowrap">
                   {t.languages.join(", ")}
                 </td>
