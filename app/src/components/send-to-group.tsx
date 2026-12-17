@@ -184,7 +184,13 @@ export function SendToGroupHost() {
  */
 export function sendToGroupAfterSave(
   fd: FormData,
-  o: { studentName: string; messengerUrl: string | null | undefined; fallbackNumber?: number }
+  o: {
+    studentName: string;
+    messengerUrl: string | null | undefined;
+    fallbackNumber?: number;
+    /** Kết quả lưu: buổi thứ mấy + khóa đang học do máy chủ đếm. */
+    saved?: { sessionNumber?: number; course?: number };
+  }
 ): void {
   const get = (k: string) => String(fd.get(k) || "");
   const status = (get("status") || "completed") as AttendanceStatus;
@@ -204,7 +210,10 @@ export function sendToGroupAfterSave(
       sessionNumber:
         get("is_trial") === "1"
           ? "0"
-          : get("session_number") || (o.fallbackNumber ? String(o.fallbackNumber) : ""),
+          : String(o.saved?.sessionNumber ?? "") ||
+            get("session_number") ||
+            (o.fallbackNumber ? String(o.fallbackNumber) : ""),
+      course: o.saved?.course,
       lessonContent: get("lesson_content"),
       studentComment: get("student_comment"),
       homework: get("homework"),

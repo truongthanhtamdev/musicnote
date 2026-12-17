@@ -2895,3 +2895,17 @@ export function listCoordinatorClasses(staffId: number): CoordinatorClass[] {
   }
   return [...groups.values()];
 }
+
+/** Khóa đang học (packages.course_count) của từng lớp — để ghi "Khóa N" trong tin điểm danh. */
+export function courseByClass(classIds: number[]): Map<number, number> {
+  const map = new Map<number, number>();
+  if (classIds.length === 0) return map;
+  const rows = db
+    .prepare(
+      `SELECT c.id AS classId, p.course_count AS course FROM classes c JOIN packages p ON p.id = c.package_id
+        WHERE c.id IN (${classIds.map(() => "?").join(",")})`
+    )
+    .all(...classIds) as { classId: number; course: number | null }[];
+  for (const r of rows) if (r.course) map.set(r.classId, r.course);
+  return map;
+}

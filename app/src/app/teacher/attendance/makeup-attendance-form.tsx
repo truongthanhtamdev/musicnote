@@ -30,7 +30,14 @@ export default function MakeupAttendanceForm({
   classes,
   preselect,
 }: {
-  classes: { id: number; label: string; nextNumber?: number; messengerUrl?: string | null; studentName?: string }[];
+  classes: {
+    id: number;
+    label: string;
+    nextNumber?: number;
+    messengerUrl?: string | null;
+    studentName?: string;
+    course?: number;
+  }[];
   /** Mở sẵn form cho lớp này — bấm "Điểm danh buổi vừa học" từ trang Học viên. */
   preselect?: number;
 }) {
@@ -41,10 +48,11 @@ export default function MakeupAttendanceForm({
   );
   const [isTrial, setIsTrial] = useState(pre?.nextNumber === 0);
   const [open, setOpen] = useState(!!pre);
+  const [classId, setClassId] = useState(pre ? String(pre.id) : "");
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await markAttendanceAction(prev, fd);
     const cls = classes.find((c) => String(c.id) === String(fd.get("class_id")));
-    if (res.success && cls) sendToGroupAfterSave(fd, { studentName: cls.studentName ?? "", messengerUrl: cls.messengerUrl });
+    if (res.success && cls) sendToGroupAfterSave(fd, { studentName: cls.studentName ?? "", messengerUrl: cls.messengerUrl, saved: res });
     return res;
   }, initialState);
   const [status, setStatus] = useState<AttendanceStatus>("completed");
@@ -84,6 +92,7 @@ export default function MakeupAttendanceForm({
                 defaultValue={pre ? String(pre.id) : ""}
                 className={field}
                 onChange={(e) => {
+                  setClassId(e.target.value);
                   const next = classes.find((c) => String(c.id) === e.target.value)?.nextNumber;
                   // Lớp đang chờ buổi học thử: tick sẵn ô học thử.
                   setIsTrial(next === 0);
@@ -120,6 +129,7 @@ export default function MakeupAttendanceForm({
             trial={isTrial}
             onTrialChange={setIsTrial}
             required={status === "completed"}
+            course={classes.find((c) => String(c.id) === classId)?.course}
           />
 
           <div>
@@ -186,7 +196,8 @@ export default function MakeupAttendanceForm({
 
           <div>
             <label className={label} htmlFor="m-lesson">
-              Nội dung bài học{status === "completed" && <span className="text-coral-600"> *</span>}
+              Nội dung bài học{status === "completed" && <span className="text-coral-600"> *</span>}{" "}
+              <span className="font-normal text-ink-400">(mỗi ý một dòng)</span>
             </label>
             <textarea id="m-lesson" name="lesson_content" rows={3} required={status === "completed"} className={field} />
           </div>

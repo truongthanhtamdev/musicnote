@@ -12,6 +12,7 @@ import {
   checkedInSlots,
   plannedClassesOn,
   movedClassesOn,
+  courseByClass,
 } from "@/lib/queries";
 import { addDays, toISODate, todayISO, now } from "@/lib/format";
 import { ATTENDANCE_STATUS_LABELS, DAY_LABELS, personKey, teacherSees, scheduleStart } from "@/lib/types";
@@ -77,6 +78,7 @@ export default async function TeacherTodayPage() {
     .filter((a) => !a.fb_checkin_confirmed)
     .map(teacherSees);
   const recentNumbers = sessionNumberMap([...new Set(recent.map((a) => a.class_id))]);
+  const recentCourses = courseByClass([...new Set(recent.map((a) => a.class_id))]);
   const backupItems: BackupItem[] = recent.map((a) => ({
     key: String(a.id),
     classId: a.class_id,
@@ -89,6 +91,7 @@ export default async function TeacherTodayPage() {
       status: a.status,
       statusLabel: ATTENDANCE_STATUS_LABELS[a.status],
       sessionNumber: a.is_trial ? "0" : String(recentNumbers.get(a.id) ?? ""),
+      course: recentCourses.get(a.class_id),
       lessonContent: a.lesson_content ?? "",
       studentComment: a.student_comment ?? "",
       homework: a.homework ?? "",

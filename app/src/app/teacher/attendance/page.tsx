@@ -9,6 +9,7 @@ import {
   sessionPoolClassIds,
   nextSessionNumbers,
   getLateCheckinQuota,
+  courseByClass,
 } from "@/lib/queries";
 import { addDays, toISODate, todayISO, now } from "@/lib/format";
 import { formatClassSchedule, CLASS_STATUS_LABELS, teacherSees } from "@/lib/types";
@@ -57,10 +58,12 @@ export default async function TeacherAttendanceHistoryPage({
   // correct attendance for a class that has since paused or ended.
   const allMine = listClassesForTeacher(session!.userId);
   const nextNumbers = nextSessionNumbers(allMine);
+  const courses = courseByClass(allMine.map((c) => c.id));
   const myClasses = allMine.map(teacherSees).map((c) => ({
     id: c.id,
     nextNumber: nextNumbers.get(c.id),
     messengerUrl: c.messenger_url ?? null,
+    course: courses.get(c.id),
     studentName: c.student_name,
     label: `${c.student_name} · ${formatClassSchedule(c)}${
       c.status === "active" ? "" : ` (${CLASS_STATUS_LABELS[c.status]})`

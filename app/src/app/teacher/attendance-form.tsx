@@ -34,6 +34,7 @@ export default function AttendanceForm({
   onSuccess,
   messengerUrl,
   studentName = "",
+  course,
 }: {
   classId: number;
   sessionDate: string;
@@ -45,12 +46,14 @@ export default function AttendanceForm({
   /** Link nhóm Zalo / Messenger của lớp — lưu xong có nút gửi tin điểm danh vào nhóm. */
   messengerUrl?: string | null;
   studentName?: string;
+  /** Khóa đang học của khách. */
+  course?: number;
 }) {
   // Lưu xong thì mở luôn cửa sổ gửi nhóm ngay trong action — thẻ lớp ở trang
   // Hôm nay biến mất cùng lúc với kết quả lưu, đợi lúc render là không kịp.
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await markAttendanceAction(prev, fd);
-    if (res.success) sendToGroupAfterSave(fd, { studentName, messengerUrl, fallbackNumber: sessionNumber });
+    if (res.success) sendToGroupAfterSave(fd, { studentName, messengerUrl, fallbackNumber: sessionNumber, saved: res });
     return res;
   }, initialState);
   const defaultStatus = existing?.status || "completed";
@@ -134,6 +137,7 @@ export default function AttendanceForm({
         defaultTrial={existing ? !!existing.is_trial : sessionNumber === 0}
         defaultNumber={sessionNumber && sessionNumber > 0 ? sessionNumber : ""}
         required={status === "completed"}
+        course={course}
       />
 
       <label className="flex items-start gap-3 rounded-2xl border border-navy-100 bg-ivory-50 px-3.5 py-3 cursor-pointer">
@@ -153,14 +157,15 @@ export default function AttendanceForm({
 
       <div>
         <label className={label} htmlFor={`lesson-${classId}`}>
-          Nội dung bài học hôm nay{status === "completed" && <span className="text-coral-600"> *</span>}
+          Nội dung bài học hôm nay{status === "completed" && <span className="text-coral-600"> *</span>}{" "}
+          <span className="font-normal text-ink-400">(mỗi ý một dòng — Enter để xuống dòng)</span>
         </label>
         <textarea
           id={`lesson-${classId}`}
           name="lesson_content"
           required={status === "completed"}
           defaultValue={existing?.lesson_content || ""}
-          placeholder="VD: Ôn hợp âm Am, Dm · Học bài mới: Chương 3"
+          placeholder={"VD:\nLý thuyết cách nhìn và đọc TAB; ôn cách gảy dây\nHọc bài mới: Chương 3"}
           rows={3}
           className={field}
         />

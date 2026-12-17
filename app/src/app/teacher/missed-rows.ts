@@ -1,4 +1,4 @@
-import { listMissedCheckins, nextSessionNumbers } from "@/lib/queries";
+import { courseByClass, listMissedCheckins, nextSessionNumbers } from "@/lib/queries";
 import { formatTimeRange } from "@/lib/format";
 import { DAY_LABELS } from "@/lib/types";
 import type { MissedRow } from "./missed-checkin-panel";
@@ -9,6 +9,7 @@ export function missedRowsForTeacher(teacherId: number): MissedRow[] {
   if (missed.length === 0) return [];
 
   const nextNumbers = nextSessionNumbers(missed.map((m) => m.cls));
+  const courses = courseByClass([...new Set(missed.map((m) => m.cls.id))]);
 
   return missed.map((m) => {
     const [, month, day] = m.date.split("-");
@@ -22,6 +23,7 @@ export function missedRowsForTeacher(teacherId: number): MissedRow[] {
       daysLate: m.daysLate,
       sessionNumber: nextNumbers.get(m.cls.id),
       messengerUrl: m.cls.messenger_url ?? null,
+      course: courses.get(m.cls.id),
     };
   });
 }

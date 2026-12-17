@@ -20,6 +20,7 @@ export interface MissedRow {
   sessionNumber?: number;
   /** Nhóm Messenger của lớp — gửi bản sao điểm danh. */
   messengerUrl?: string | null;
+  course?: number;
 }
 
 function lateLabel(daysLate: number): string {
@@ -148,6 +149,7 @@ export default function MissedCheckinPanel({
             sessionDate={active.date}
             sessionNumber={active.sessionNumber}
             messengerUrl={active.messengerUrl}
+            course={active.course}
             studentName={active.studentName}
             onSuccess={() => setOpenIndex(null)}
           />

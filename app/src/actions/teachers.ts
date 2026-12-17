@@ -15,6 +15,9 @@ export interface FormState {
   notice?: string;
   /** Thông tin đăng nhập vừa tạo — hiện ra để chép gửi cho giáo viên. */
   newTeacher?: { name: string; email: string; phone: string; password: string };
+  /** Điểm danh: buổi thứ mấy + khóa thứ mấy của buổi vừa lưu (soạn tin gửi nhóm). */
+  sessionNumber?: number;
+  course?: number;
 }
 
 function formatSubjects(formData: FormData): string {

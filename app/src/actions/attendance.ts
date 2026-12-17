@@ -11,6 +11,7 @@ import {
   findTwinCheckin,
   getAttendance,
   getClass,
+  sessionNumberMap,
   sessionPoolClassIds,
 } from "@/lib/queries";
 import {
@@ -253,13 +254,21 @@ export async function markAttendanceAction(
 
   if (saved && statedSessionNumber !== null) applyStatedSessionNumber(saved.id, statedSessionNumber);
 
+  // Buổi thứ mấy (đếm lại sau khi lưu) + khóa đang học — để soạn tin gửi nhóm lớp.
+  const sessionNumber = saved ? sessionNumberMap(sessionPoolClassIds(classId)).get(saved.id) : undefined;
+  const course = owned.package_id
+    ? ((db.prepare("SELECT course_count FROM packages WHERE id = ?").get(owned.package_id) as
+        | { course_count: number | null }
+        | undefined)?.course_count ?? undefined)
+    : undefined;
+
   revalidatePath("/teacher");
   revalidatePath("/teacher/attendance");
   revalidatePath("/teacher/schedule");
   revalidatePath("/admin/attendance");
   revalidatePath("/admin");
   revalidatePath("/admin/classes");
-  return { success: true };
+  return { success: true, sessionNumber, course: course || undefined };
 }
 
 export async function correctAttendanceAction(
