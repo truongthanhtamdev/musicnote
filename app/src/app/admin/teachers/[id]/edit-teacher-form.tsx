@@ -47,6 +47,17 @@ export default function EditTeacherForm({ teacher }: { teacher: UserRow }) {
         />
       </div>
       <div>
+        <label className="block text-xs text-ink-500 mb-1">
+          Nhóm Zalo nội bộ <span className="text-ink-400">(giáo vụ bấm vào để hỏi nhận lớp)</span>
+        </label>
+        <input
+          name="zalo_group_url"
+          defaultValue={teacher.zalo_group_url || ""}
+          placeholder="https://zalo.me/g/... (hoặc link nhóm Messenger)"
+          className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+        />
+      </div>
+      <div>
         <label className="block text-xs text-ink-500 mb-1">Lương/buổi (VNĐ)</label>
         <MoneyInput
           name="pay_per_session"

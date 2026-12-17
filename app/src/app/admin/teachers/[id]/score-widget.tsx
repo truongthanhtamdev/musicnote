@@ -12,14 +12,12 @@ export default function ScoreWidget({
   teacherId,
   score,
   note,
-  zaloGroupUrl,
   stats,
   canScore,
 }: {
   teacherId: number;
   score: number | null;
   note: string | null;
-  zaloGroupUrl: string | null;
   stats: {
     rating: number | null;
     ratingCount: number;
@@ -36,7 +34,6 @@ export default function ScoreWidget({
   const [value, setValue] = useState<number | null>(score);
   const [hover, setHover] = useState(0);
   const [text, setText] = useState(note ?? "");
-  const [zalo, setZalo] = useState(zaloGroupUrl ?? "");
   const [msg, setMsg] = useState("");
   const [pending, startTransition] = useTransition();
   const shown = hover || value || 0;
@@ -46,7 +43,6 @@ export default function ScoreWidget({
       const res = await setTeacherScoreAction(teacherId, {
         score: nextScore,
         note: text,
-        zaloGroupUrl: zalo,
       });
       setMsg(res.error ?? "✓ Đã lưu");
     });
@@ -150,15 +146,6 @@ export default function ScoreWidget({
             />
           </>
         )}
-        <label className="block text-xs font-semibold text-ink-500">
-          Link nhóm Zalo với giáo viên
-        </label>
-        <input
-          value={zalo}
-          onChange={(e) => setZalo(e.target.value)}
-          placeholder="https://zalo.me/g/..."
-          className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
         <div className="flex items-center gap-3">
           <button
             type="button"

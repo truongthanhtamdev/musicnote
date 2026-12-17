@@ -104,6 +104,12 @@ export async function updateTeacherAction(
   db.prepare(
     `UPDATE users SET name = ?, email = ?, phone = ?, pay_per_session = ?, languages = ?, subjects = ? WHERE id = ? AND role = 'teacher'`
   ).run(name, newEmail, phone || null, payPerSession || null, languages, subjects, id);
+  if (formData.has("zalo_group_url")) {
+    const raw = String(formData.get("zalo_group_url") || "").trim().slice(0, 300);
+    const url = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
+    db.prepare("UPDATE users SET zalo_group_url = ? WHERE id = ? AND role = 'teacher'").run(url, id);
+    revalidatePath("/admin/lien-he-giao-vien");
+  }
   if (newEmail !== teacher.email) {
     logAudit(session, "tai_khoan", `Đổi email đăng nhập của ${name}: ${teacher.email} → ${newEmail}`);
   }
@@ -338,7 +344,7 @@ export async function setTeacherGroupLinkAction(teacherId: number, link: string)
 /** Quản lý chấm điểm giáo viên (1–5 sao) + ghi chú + link nhóm Zalo. */
 export async function setTeacherScoreAction(
   teacherId: number,
-  data: { score: number | null; note: string; zaloGroupUrl: string }
+  data: { score: number | null; note: string; zaloGroupUrl?: string }
 ): Promise<{ error?: string }> {
   const session = await assertRole(MANAGE_ROLES);
   // Điểm chấm và ghi chú đánh giá: chỉ chủ trung tâm (admin). Quản lý khác chỉ
@@ -346,22 +352,23 @@ export async function setTeacherScoreAction(
   const canScore = session.role === "admin";
   const score = data.score == null ? null : Math.round(data.score);
   if (score != null && (score < 1 || score > 5)) return { error: "Điểm từ 1 đến 5 sao" };
-  const raw = data.zaloGroupUrl.trim().slice(0, 300);
-  const url = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
   const t = db.prepare("SELECT name FROM users WHERE id = ? AND role = 'teacher'").get(teacherId) as
     | { name: string }
     | undefined;
   if (!t) return { error: "Không tìm thấy giáo viên" };
+  // Link nhóm Zalo giờ điền ở form Thông tin giáo viên; vẫn nhận ở đây nếu gửi kèm.
+  if (data.zaloGroupUrl !== undefined) {
+    const raw = data.zaloGroupUrl.trim().slice(0, 300);
+    const url = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
+    db.prepare("UPDATE users SET zalo_group_url = ? WHERE id = ?").run(url, teacherId);
+  }
   if (canScore) {
-    db.prepare("UPDATE users SET teacher_score = ?, score_note = ?, zalo_group_url = ? WHERE id = ?").run(
+    db.prepare("UPDATE users SET teacher_score = ?, score_note = ? WHERE id = ?").run(
       score,
       data.note.trim().slice(0, 300) || null,
-      url,
       teacherId
     );
     logAudit(session, "tai_khoan", `Chấm điểm giáo viên ${t.name}: ${score ?? "bỏ chấm"} sao`);
-  } else {
-    db.prepare("UPDATE users SET zalo_group_url = ? WHERE id = ?").run(url, teacherId);
   }
   revalidatePath("/admin/teachers");
   revalidatePath(`/admin/teachers/${teacherId}`);

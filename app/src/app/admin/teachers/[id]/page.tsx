@@ -151,14 +151,14 @@ export default async function TeacherDetailPage({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
-        {isAdmin && (
+        {/* Chấm điểm: chỉ chủ trung tâm. Link nhóm Zalo điền ở form Thông tin giáo viên. */}
+        {session?.role === "admin" && (
           <Card padded={false} className="lg:col-span-2">
-            <CardHeader title={session?.role === "admin" ? "⭐ Chấm điểm & liên hệ" : "Liên hệ giáo viên"} />
+            <CardHeader title="⭐ Chấm điểm giáo viên" />
             <ScoreWidget
               teacherId={teacher.id}
               score={teacher.teacher_score ?? null}
               note={teacher.score_note ?? null}
-              zaloGroupUrl={teacher.zalo_group_url ?? null}
               stats={teacherScores([teacher]).get(teacher.id)!}
               canScore={session?.role === "admin"}
             />
