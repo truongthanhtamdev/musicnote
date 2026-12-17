@@ -167,6 +167,20 @@ export default function AttendanceForm({
       </div>
 
       <div>
+        <label className={label} htmlFor={`homework-${classId}`}>
+          Bài tập về nhà (BTVN) <span className="font-normal text-ink-400">(phụ huynh xem được)</span>
+        </label>
+        <textarea
+          id={`homework-${classId}`}
+          name="homework"
+          defaultValue={existing?.homework || ""}
+          placeholder="VD: Luyện ngón 10 phút/ngày · Đọc bài 5 trang 12"
+          rows={2}
+          className={field}
+        />
+      </div>
+
+      <div>
         <label className={label} htmlFor={`note-${classId}`}>
           Ghi chú <span className="font-normal text-ink-400">(nội bộ, phụ huynh không thấy)</span>
         </label>

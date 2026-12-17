@@ -604,6 +604,8 @@ export interface AttendanceRow {
   lesson_content: string | null;
   /** Nhận xét học viên — phụ huynh xem qua link "Nhận xét các buổi học". */
   student_comment?: string | null;
+  /** Bài tập về nhà giao cho học viên sau buổi học. */
+  homework?: string | null;
   is_trial: number;
   note: string | null;
   // Only meaningful when hasRescheduleInfo(status): the date/time the

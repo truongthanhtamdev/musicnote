@@ -600,6 +600,7 @@ function migrate() {
   // Nhận xét học viên ghi lúc điểm danh — phụ huynh xem qua link "Nhận xét các
   // buổi học" (report_token của khách); tổng kết tháng giáo viên viết thêm.
   ensureColumn("attendance", "student_comment", "TEXT");
+  ensureColumn("attendance", "homework", "TEXT");
   ensureColumn("classes", "report_token", "TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS report_summaries (
     token TEXT NOT NULL,

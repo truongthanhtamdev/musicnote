@@ -7,6 +7,7 @@ import { ADMIN_AREA_ROLES } from "@/lib/types";
 import { ContactButtons } from "@/components/contact-buttons";
 import SummaryEditor from "./summary-editor";
 import CopyLink from "./copy-link";
+import ExportPanel from "./export-panel";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Nhận xét các buổi học", robots: { index: false, follow: false } };
@@ -42,7 +43,7 @@ export default async function ReportPage({
 
   return (
     <main className="min-h-screen bg-ivory-100 px-4 py-6 sm:py-10 print:bg-white print:p-0">
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-5xl space-y-4">
         <header className="text-center">
           <p className="text-sm font-semibold uppercase tracking-wide text-wood-600">Piano Guitar Đệm Hát</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink-900">Nhận xét các buổi học</h1>
@@ -55,6 +56,7 @@ export default async function ReportPage({
               Phụ huynh mở link này sẽ thấy đúng trang bên dưới (không có khung này và ô sửa tổng kết).
             </p>
             <CopyLink path={`/nhan-xet/${r.token}`} />
+            <ExportPanel token={r.token} />
           </div>
         )}
 
@@ -124,9 +126,10 @@ export default async function ReportPage({
                     <tr className="border-b border-navy-100 text-left text-xs uppercase tracking-wide text-ink-500">
                       <th className="px-2 py-2 w-20">Buổi</th>
                       <th className="px-2 py-2 w-28">Ngày học</th>
-                      <th className="px-2 py-2 w-56">Bài học</th>
+                      <th className="px-2 py-2 w-48">Bài học</th>
                       <th className="px-2 py-2">Nhận xét</th>
-                      <th className="px-2 py-2 w-40">Ghi chú</th>
+                      <th className="px-2 py-2 w-48">Bài tập về nhà</th>
+                      <th className="px-2 py-2 w-36">Ghi chú</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ivory-200 align-top">
@@ -136,6 +139,7 @@ export default async function ReportPage({
                         <td className="px-2 py-2.5 tabular text-ink-700 whitespace-nowrap">{dmy(x.date)}</td>
                         <td className="px-2 py-2.5 whitespace-pre-line text-ink-800">{x.lesson || "–"}</td>
                         <td className="px-2 py-2.5 whitespace-pre-line text-ink-700">{x.comment || <span className="text-ink-400">–</span>}</td>
+                        <td className="px-2 py-2.5 whitespace-pre-line text-ink-700">{x.homework || <span className="text-ink-400">–</span>}</td>
                         <td className="px-2 py-2.5">
                           {x.tag && <span className={`inline-block rounded-lg px-2 py-0.5 text-xs font-semibold ring-1 ${TONE[x.tone]}`}>{x.tag}</span>}
                         </td>
@@ -161,6 +165,9 @@ export default async function ReportPage({
                     )}
                     {x.comment && (
                       <p className="rounded-xl bg-ivory-50 px-3 py-2 text-sm text-ink-700 whitespace-pre-line">💬 {x.comment}</p>
+                    )}
+                    {x.homework && (
+                      <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-800 whitespace-pre-line">📝 BTVN: {x.homework}</p>
                     )}
                   </li>
                 ))}

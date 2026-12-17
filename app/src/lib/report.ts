@@ -36,6 +36,8 @@ export interface ReportRow {
   session: string | null;
   lesson: string | null;
   comment: string | null;
+  /** Bài tập về nhà. */
+  homework: string | null;
   /** Ghi chú tự sinh từ trạng thái điểm danh. */
   tag: string | null;
   tone: "ok" | "trial" | "off" | "warn";
@@ -60,6 +62,8 @@ export interface Report {
   teacherIds: number[];
   /** Link chấm sao của buổi đã dạy gần nhất trong tháng. */
   ratingToken: string | null;
+  /** Toàn bộ lịch sử (mọi tháng), cũ trước — để xuất Google Sheets / Excel. */
+  history: ReportRow[];
 }
 
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -74,7 +78,7 @@ export function getReport(token: string, monthParam?: string): Report | null {
   const all = db
     .prepare(
       `SELECT a.id, a.class_id, a.session_date, a.status, a.is_trial, a.counts_as_used, a.lesson_content,
-              a.student_comment, a.rescheduled_to_date, a.rating_token, a.teacher_id, u.name AS teacher_name
+              a.student_comment, a.homework, a.rescheduled_to_date, a.rating_token, a.teacher_id, u.name AS teacher_name
          FROM attendance a LEFT JOIN users u ON u.id = a.teacher_id
         WHERE a.class_id IN (${ph}) ORDER BY a.session_date ASC, a.id ASC`
     )
@@ -87,6 +91,7 @@ export function getReport(token: string, monthParam?: string): Report | null {
     counts_as_used: number;
     lesson_content: string | null;
     student_comment: string | null;
+    homework: string | null;
     rescheduled_to_date: string | null;
     rating_token: string | null;
     teacher_id: number;
@@ -99,7 +104,7 @@ export function getReport(token: string, monthParam?: string): Report | null {
   const numbers = sessionNumberMap(ids);
   const inMonth = all.filter((a) => a.session_date.startsWith(month));
 
-  const rows: ReportRow[] = inMonth.map((a) => {
+  const toRow = (a: (typeof all)[number]): ReportRow => {
     const n = numbers.get(a.id);
     let tag: string | null = null;
     let tone: ReportRow["tone"] = "ok";
@@ -127,11 +132,13 @@ export function getReport(token: string, monthParam?: string): Report | null {
       session,
       lesson: a.lesson_content,
       comment: a.student_comment,
+      homework: a.homework,
       tag,
       tone,
       teacher: a.teacher_name,
     };
-  });
+  };
+  const rows: ReportRow[] = inMonth.map(toRow);
 
   const pkgMap = getPackageProgressForClasses(classes);
   const live = classes.filter((c) => c.status !== "ended");
@@ -168,6 +175,7 @@ export function getReport(token: string, monthParam?: string): Report | null {
     classIds: ids,
     teacherIds: [...new Set([...classes.map((c) => c.teacher_id), ...all.map((a) => a.teacher_id)].filter((x): x is number => !!x))],
     ratingToken: lastTaught?.rating_token ?? null,
+    history: all.map(toRow),
   };
 }
 

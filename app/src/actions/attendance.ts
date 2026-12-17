@@ -223,6 +223,11 @@ export async function markAttendanceAction(
     );
   }
 
+  if (formData.has("homework")) {
+    const hw = String(formData.get("homework") || "").trim().slice(0, 2000);
+    db.prepare("UPDATE attendance SET homework = ? WHERE class_id = ? AND session_date = ?").run(hw || null, classId, sessionDate);
+  }
+
   // Ghi thưởng cho giáo vụ nếu đây là buổi học thử đã dạy xong. Neo vào dòng
   // điểm danh nên sửa đi sửa lại cũng chỉ thưởng một lần.
   const saved = db
