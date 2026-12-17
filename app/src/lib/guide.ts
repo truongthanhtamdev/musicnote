@@ -118,7 +118,9 @@ Tên group: **MS/MR [Tên khách] - [Nước] (+giờ lệch) - GV [Tên GV]**. 
 
 ## Trường hợp quên điểm danh trong ngày
 ! Tính theo **mỗi tháng (kể cả lớp OFF)**.
-1 tháng được phép quên điểm danh trong ngày **4 tiết** (phải điểm danh bổ sung trong **48h** tiếp theo).
+- 1 tháng được phép quên điểm danh trong ngày **4 tiết**, phải điểm danh bổ sung trong **48h** tiếp theo → **không bị trừ**.
+- Điểm danh bổ sung **quá 48h** → buổi đó **không tính công**.
+- Từ **tiết thứ 5** trong tháng (dù bổ sung trong 48h) → buổi đó **không tính công**.
 
 # IV. QUY ĐỊNH CHUNG & LƯU Ý
 1. **Không được đi trễ** — vào lớp đúng giờ đã chốt với học viên.
