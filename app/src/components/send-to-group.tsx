@@ -86,7 +86,7 @@ export function SendToGroupPanel({
 
       {onDone && (
         <button type="button" onClick={onDone} className={`${btn.secondary} w-full py-2.5`}>
-          {sent ? "Xong" : "Để sau (gửi ở mục “Gửi bản sao lên nhóm” trang Hôm nay)"}
+          {sent ? "Xong" : "Để sau (gửi lại ở trang Hôm nay)"}
         </button>
       )}
     </div>
