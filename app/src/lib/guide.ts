@@ -44,10 +44,17 @@ export const DEFAULT_GUIDE = `# I. QUY TRÌNH NHẬN LỚP & CẬP NHẬT LỊCH
 7. GV điểm danh buổi học theo lịch đã chốt, **trong ngày học, trước 24h00**. Buổi học giữa W/A và group học **phải khớp nhau**.
 
 # II. QUY ĐỊNH ĐIỂM DANH
-! Mẫu chung: **BUỔI … + NGÀY + NỘI DUNG HỌC**
+## Mẫu chung
+> Buổi … - Khóa …: Ngày học
+> - Nội dung học
+> - Nhận xét (dành cho lớp trẻ em)
+> - BTVN
+> - [Hình ảnh]
+- Điểm danh **Reply** trên tin điểm danh buổi trước.
+- Sửa (FIX) điểm danh phải **Reply trên chính tin nhắn bị sai**.
 
 ## 1. Lớp học thử (Buổi 0)
-> Buổi 0: 20/05/2025
+> Buổi 0 (học thử): 20/05/2025
 > - Giao lưu, giới thiệu khái quát về guitar.
 > - Định hướng lộ trình học.
 > - Cách gảy dây, bấm dây đàn (dây 1 ngón áp út, dây 2 ngón giữa, dây 3 ngón trỏ, dây 4,5,6 ngón cái)
@@ -55,10 +62,11 @@ export const DEFAULT_GUIDE = `# I. QUY TRÌNH NHẬN LỚP & CẬP NHẬT LỊCH
 > _Bài luyện ngón kết hợp 2 tay.
 
 ## 2. Lớp học
-> Buổi 1: khóa 1 (17/05/2025)
-> - Lý thuyết về cách nhìn và đọc TAB
-> - Ôn tập cách gảy dây, bấm dây đàn
-> _Bài luyện ngón kết hợp 2 tay: luyện theo từng cặp ngón tay đi lên 6 dây rồi đi xuống ngược lại: 3 cặp ngón tay: 1 - 2 / 2 - 3 / 3 - 4
+> Buổi 1 - Khóa 1: 17/05/2025
+> - Nội dung: lý thuyết cách nhìn và đọc TAB; ôn cách gảy dây, bấm dây đàn; luyện ngón kết hợp 2 tay (1 - 2 / 2 - 3 / 3 - 4)
+> - Nhận xét: con tập trung tốt, bấm dây còn hơi yếu ngón áp út
+> - BTVN: luyện ngón 10 phút/ngày
+> - [Hình ảnh buổi học]
 
 ## 3. Thay đổi lịch học
 Cập nhật lịch mới trong group và **ghim lại** tin nhắn thông tin lớp.
@@ -82,7 +90,7 @@ Cập nhật lịch mới trong group và **ghim lại** tin nhắn thông tin l
 > Học bù T4 - 03/09/2025 lúc 15H VN
 
 ## 6. Lớp học bù
-> Buổi 10: Khóa 2 (03/09/2025)
+> Buổi 10 - Khóa 2: 03/09/2025
 > Học bù ngày OFF 01/09/2025
 > - Sửa đánh tiết điệu bolero
 > - Vận dụng vào bài "Lạnh trọn đêm mưa"
@@ -92,7 +100,7 @@ Cập nhật lịch mới trong group và **ghim lại** tin nhắn thông tin l
 > Anh Trung off tới cuối tháng 10 ạ
 
 ## 8. Điểm danh buổi kết thúc khóa
-> Buổi 50 - K1 - 21/09/2026 (kết thúc khóa 1)
+> Buổi 50 - Khóa 1: 21/09/2026 (kết thúc khóa 1)
 > - Soạn intro, outro
 > - Ôn lại bài cũ
 > - Hoàn thành đệm hát cơ bản
