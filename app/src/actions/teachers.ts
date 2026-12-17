@@ -311,6 +311,30 @@ function countAdmins(): number {
   }).c;
 }
 
+/**
+ * Link nhóm nội bộ (Zalo / Messenger) giữa trung tâm và một giáo viên — điền
+ * nhanh ở trang Sắp lớp & liên hệ giáo viên. Để trống là xoá.
+ */
+export async function setTeacherGroupLinkAction(teacherId: number, link: string): Promise<{ error?: string }> {
+  await assertRole(MANAGE_ROLES);
+  const raw = link.trim().slice(0, 300);
+  const url = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
+  if (url) {
+    try {
+      new URL(url);
+    } catch {
+      return { error: "Link không hợp lệ" };
+    }
+  }
+  const r = db.prepare("UPDATE users SET zalo_group_url = ? WHERE id = ? AND role = 'teacher'").run(url, teacherId);
+  if (!r.changes) return { error: "Không tìm thấy giáo viên" };
+  revalidatePath("/admin/lien-he-giao-vien");
+  revalidatePath("/admin/teachers");
+  revalidatePath(`/admin/teachers/${teacherId}`);
+  revalidatePath("/admin/assign");
+  return {};
+}
+
 /** Quản lý chấm điểm giáo viên (1–5 sao) + ghi chú + link nhóm Zalo. */
 export async function setTeacherScoreAction(
   teacherId: number,

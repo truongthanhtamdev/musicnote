@@ -1,6 +1,6 @@
 import { requireRole } from "@/lib/guard";
 import { listBusySlots, listClassesForTeacher, listTeachers } from "@/lib/queries";
-import { ADMIN_AREA_ROLES, DAY_LABELS, parseLanguages, parseSubjects } from "@/lib/types";
+import { ADMIN_AREA_ROLES, MANAGE_ROLES, DAY_LABELS, parseLanguages, parseSubjects } from "@/lib/types";
 import { comparePriority, teacherScores } from "@/lib/teacher-score";
 import { PageHeader } from "@/components/ui";
 import TeacherDirectory, { type DirectoryTeacher } from "./teacher-directory";
@@ -69,7 +69,7 @@ export default async function TeacherContactPage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink-900">👩‍🏫 Danh bạ giáo viên</h2>
-        <TeacherDirectory teachers={list} subjects={subjects} />
+        <TeacherDirectory teachers={list} subjects={subjects} canEditLinks={MANAGE_ROLES.includes(session.role)} />
       </section>
     </div>
   );
