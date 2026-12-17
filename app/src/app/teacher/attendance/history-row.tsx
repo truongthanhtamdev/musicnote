@@ -40,6 +40,9 @@ export default function TeacherAttendanceHistoryRow({
               classId={row.class_id}
               sessionDate={row.session_date}
               existing={row}
+              sessionNumber={sessionNumber}
+              messengerUrl={row.class_messenger_url}
+              studentName={row.student_name}
               onSuccess={() => setEditing(false)}
             />
             <button type="button" onClick={() => setEditing(false)} className={`${btn.ghost} mt-2`}>

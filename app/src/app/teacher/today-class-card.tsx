@@ -193,6 +193,8 @@ export default function TodayClassCard({
           classId={cls.id}
           sessionDate={sessionDate}
           sessionNumber={sessionNumber}
+          messengerUrl={cls.messenger_url}
+          studentName={cls.student_name}
           onSuccess={() => setOpen(false)}
         />
       </Modal>

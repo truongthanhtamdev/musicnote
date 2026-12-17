@@ -601,6 +601,8 @@ function migrate() {
   // buổi học" (report_token của khách); tổng kết tháng giáo viên viết thêm.
   ensureColumn("attendance", "student_comment", "TEXT");
   ensureColumn("attendance", "homework", "TEXT");
+  // Mục tiêu buổi sau — mục 4 trong tin điểm danh gửi vào nhóm lớp.
+  ensureColumn("attendance", "next_goal", "TEXT");
   ensureColumn("classes", "report_token", "TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS report_summaries (
     token TEXT NOT NULL,

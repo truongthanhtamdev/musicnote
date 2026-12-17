@@ -60,6 +60,8 @@ export default async function TeacherAttendanceHistoryPage({
   const myClasses = allMine.map(teacherSees).map((c) => ({
     id: c.id,
     nextNumber: nextNumbers.get(c.id),
+    messengerUrl: c.messenger_url ?? null,
+    studentName: c.student_name,
     label: `${c.student_name} · ${formatClassSchedule(c)}${
       c.status === "active" ? "" : ` (${CLASS_STATUS_LABELS[c.status]})`
     }`,

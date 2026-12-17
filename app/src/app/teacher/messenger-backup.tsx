@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { confirmMessengerBackupAction } from "@/actions/attendance";
 import { IconChat } from "@/components/icons";
 import { btn } from "@/components/ui";
+import { openZaloApp } from "@/lib/open-app";
 
 export interface BackupItem {
   key: string;
@@ -59,7 +60,10 @@ function BackupRow({ item }: { item: BackupItem }) {
             href={item.messengerUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => void copy()}
+            onClick={(e) => {
+              void copy();
+              openZaloApp(e, item.messengerUrl!);
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#A033FF] text-white px-3.5 py-2 text-sm font-semibold hover:brightness-110"
           >
             <IconChat className="w-4 h-4" />
@@ -92,12 +96,12 @@ function BackupRow({ item }: { item: BackupItem }) {
           id={`mb-${item.key}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          rows={4}
+          rows={8}
           className="mt-2 w-full rounded-xl border border-navy-200 bg-ivory-50 px-3 py-2 text-sm"
         />
       )}
       {copied && (
-        <p className="text-xs text-mint-700 mt-1">Đã chép tin — dán vào nhóm Messenger, gửi xong bấm “Đã gửi”.</p>
+        <p className="text-xs text-mint-700 mt-1">Đã chép tin — dán vào nhóm lớp, gửi xong bấm “Đã gửi”.</p>
       )}
     </li>
   );

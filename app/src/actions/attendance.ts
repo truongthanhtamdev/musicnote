@@ -117,6 +117,17 @@ export async function markAttendanceAction(
     return { error: "Dữ liệu điểm danh không hợp lệ" };
   }
 
+  // Buổi đã học: bắt buộc số buổi (trừ học thử) và nội dung bài học.
+  // Nhận xét, BTVN, mục tiêu tiếp theo không bắt buộc.
+  if (status === "completed") {
+    if (formData.has("is_trial") && formData.get("is_trial") !== "1" && !String(formData.get("session_number") || "").trim()) {
+      return { error: "Điền “Buổi thứ mấy” cho buổi đã học" };
+    }
+    if (!lessonContent) {
+      return { error: "Điền nội dung bài học hôm nay" };
+    }
+  }
+
   const owned = db
     .prepare("SELECT trial_pending, package_id FROM classes WHERE id = ? AND teacher_id = ?")
     .get(classId, session.userId) as
@@ -215,7 +226,7 @@ export async function markAttendanceAction(
   // Nhận xét học viên (phụ huynh xem qua link nhận xét). Form cũ không có ô
   // này thì giữ nguyên nhận xét đã lưu.
   if (formData.has("student_comment")) {
-    const comment = String(formData.get("student_comment") || "").trim().slice(0, 2000);
+    const comment = String(formData.get("student_comment") || "").trim().slice(0, 5000);
     db.prepare("UPDATE attendance SET student_comment = ? WHERE class_id = ? AND session_date = ?").run(
       comment || null,
       classId,
@@ -224,8 +235,13 @@ export async function markAttendanceAction(
   }
 
   if (formData.has("homework")) {
-    const hw = String(formData.get("homework") || "").trim().slice(0, 2000);
+    const hw = String(formData.get("homework") || "").trim().slice(0, 5000);
     db.prepare("UPDATE attendance SET homework = ? WHERE class_id = ? AND session_date = ?").run(hw || null, classId, sessionDate);
+  }
+
+  if (formData.has("next_goal")) {
+    const goal = String(formData.get("next_goal") || "").trim().slice(0, 5000);
+    db.prepare("UPDATE attendance SET next_goal = ? WHERE class_id = ? AND session_date = ?").run(goal || null, classId, sessionDate);
   }
 
   // Ghi thưởng cho giáo vụ nếu đây là buổi học thử đã dạy xong. Neo vào dòng

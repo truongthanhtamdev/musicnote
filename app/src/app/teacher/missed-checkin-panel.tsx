@@ -147,6 +147,8 @@ export default function MissedCheckinPanel({
             classId={active.classId}
             sessionDate={active.date}
             sessionNumber={active.sessionNumber}
+            messengerUrl={active.messengerUrl}
+            studentName={active.studentName}
             onSuccess={() => setOpenIndex(null)}
           />
         )}

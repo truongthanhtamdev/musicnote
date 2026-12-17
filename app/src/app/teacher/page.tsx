@@ -90,7 +90,9 @@ export default async function TeacherTodayPage() {
       statusLabel: ATTENDANCE_STATUS_LABELS[a.status],
       sessionNumber: a.is_trial ? "0" : String(recentNumbers.get(a.id) ?? ""),
       lessonContent: a.lesson_content ?? "",
-      note: a.note ?? "",
+      studentComment: a.student_comment ?? "",
+      homework: a.homework ?? "",
+      nextGoal: a.next_goal ?? "",
       rescheduledDate: a.rescheduled_to_date ?? "",
       rescheduledTime: a.rescheduled_to_time ?? "",
     }),
@@ -181,12 +183,12 @@ export default async function TeacherTodayPage() {
       {backupItems.length > 0 && (
         <Card padded={false} className="border-[#A033FF]/25">
           <CardHeader
-            title="Gửi bản sao điểm danh lên Messenger"
+            title="Gửi điểm danh vào nhóm lớp"
             count={backupItems.length}
             icon={<IconChat className="w-5 h-5 text-[#A033FF]" />}
           />
           <p className="px-4 sm:px-5 pt-3 text-sm text-ink-500">
-            Buổi đã điểm danh trên web. Bấm <b>Copy &amp; mở nhóm</b>, dán vào nhóm Messenger của lớp rồi bấm{" "}
+            Buổi đã điểm danh trên web. Bấm <b>Copy &amp; mở nhóm</b>, dán vào nhóm Zalo / Messenger của lớp rồi bấm{" "}
             <b>Đã gửi</b>.
           </p>
           {backupItems.some((it) => !it.messengerUrl) && (

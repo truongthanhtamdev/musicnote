@@ -606,6 +606,8 @@ export interface AttendanceRow {
   student_comment?: string | null;
   /** Bài tập về nhà giao cho học viên sau buổi học. */
   homework?: string | null;
+  /** Mục tiêu tiếp theo — mục 4 trong tin điểm danh gửi vào nhóm lớp. */
+  next_goal?: string | null;
   is_trial: number;
   note: string | null;
   // Only meaningful when hasRescheduleInfo(status): the date/time the

@@ -20,6 +20,7 @@ export function SessionNumberField({
   trial,
   onTrialChange,
   compact = false,
+  required = false,
 }: {
   idPrefix: string;
   defaultTrial?: boolean;
@@ -30,6 +31,8 @@ export function SessionNumberField({
   trial?: boolean;
   onTrialChange?: (v: boolean) => void;
   compact?: boolean;
+  /** Buổi đã học: bắt buộc điền số buổi (trừ buổi học thử). */
+  required?: boolean;
 }) {
   const [ownTrial, setOwnTrial] = useState(!!defaultTrial);
   const isTrial = trial ?? ownTrial;
@@ -56,11 +59,12 @@ export function SessionNumberField({
       </label>
       {!isTrial && (
         <label className={compact ? "flex items-center gap-1.5 text-sm text-ink-700" : "block"} htmlFor={`${idPrefix}-session`}>
-          <span className={compact ? "whitespace-nowrap" : "block text-sm font-medium text-ink-700 mb-1.5"}>Buổi thứ mấy</span>
+          <span className={compact ? "whitespace-nowrap" : "block text-sm font-medium text-ink-700 mb-1.5"}>Buổi thứ mấy{required && <span className="text-coral-600"> *</span>}</span>
           <input
             id={`${idPrefix}-session`}
             name="session_number"
             type="number"
+            required={required}
             min={1}
             step={1}
             inputMode="numeric"

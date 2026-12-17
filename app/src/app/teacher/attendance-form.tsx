@@ -14,6 +14,8 @@ import { IconAlert, IconCheck } from "@/components/icons";
 import { btn, field, label } from "@/components/ui";
 import { TimeSelect } from "@/components/time-select";
 import { SessionNumberField } from "@/components/session-number-field";
+import { SendToGroupPanel } from "@/components/send-to-group";
+import { buildBackupMessage } from "@/lib/messenger-backup";
 
 const initialState: FormState = {};
 
@@ -31,6 +33,8 @@ export default function AttendanceForm({
   existing,
   sessionNumber,
   onSuccess,
+  messengerUrl,
+  studentName = "",
 }: {
   classId: number;
   sessionDate: string;
@@ -39,6 +43,9 @@ export default function AttendanceForm({
   sessionNumber?: number;
   /** Called once after a save succeeds, e.g. to collapse an inline edit view. */
   onSuccess?: () => void;
+  /** Link nhóm Zalo / Messenger của lớp — lưu xong có nút gửi tin điểm danh vào nhóm. */
+  messengerUrl?: string | null;
+  studentName?: string;
 }) {
   const [state, formAction, pending] = useActionState(markAttendanceAction, initialState);
   const defaultStatus = existing?.status || "completed";
@@ -46,14 +53,63 @@ export default function AttendanceForm({
 
   // Adjusting state during render (rather than in an effect) avoids an
   // extra commit-then-rerender pass.
+  // Tin gửi vào nhóm soạn từ đúng những gì vừa lưu.
+  const [submitted, setSubmitted] = useState<FormData | null>(null);
+  const [groupMessage, setGroupMessage] = useState<string | null>(null);
+
   const [handledState, setHandledState] = useState(state);
   if (state !== handledState) {
     setHandledState(state);
-    if (state.success) onSuccess?.();
+    if (state.success) {
+      const fd = submitted;
+      const st = String(fd?.get("status") || status) as AttendanceStatus;
+      if (fd && st !== "teacher_absent") {
+        const get = (k: string) => String(fd.get(k) || "");
+        setGroupMessage(
+          buildBackupMessage({
+            studentName,
+            sessionDate,
+            status: st,
+            statusLabel: ATTENDANCE_STATUS_LABELS[st],
+            sessionNumber:
+              get("is_trial") === "1" ? "0" : get("session_number") || (sessionNumber ? String(sessionNumber) : ""),
+            lessonContent: get("lesson_content"),
+            studentComment: get("student_comment"),
+            homework: get("homework"),
+            nextGoal: get("next_goal"),
+            rescheduledDate: get("rescheduled_to_date"),
+            rescheduledTime: get("rescheduled_to_time"),
+          })
+        );
+      } else {
+        onSuccess?.();
+      }
+    }
+  }
+
+  if (groupMessage !== null) {
+    return (
+      <SendToGroupPanel
+        classId={classId}
+        sessionDate={sessionDate}
+        message={groupMessage}
+        messengerUrl={messengerUrl}
+        onDone={() => {
+          setGroupMessage(null);
+          onSuccess?.();
+        }}
+      />
+    );
   }
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      action={(fd: FormData) => {
+        setSubmitted(fd);
+        formAction(fd);
+      }}
+      className="space-y-4"
+    >
       <input type="hidden" name="class_id" value={classId} />
       <input type="hidden" name="session_date" value={sessionDate} />
 
@@ -121,6 +177,7 @@ export default function AttendanceForm({
         idPrefix={`att-${classId}`}
         defaultTrial={existing ? !!existing.is_trial : sessionNumber === 0}
         defaultNumber={sessionNumber && sessionNumber > 0 ? sessionNumber : ""}
+        required={status === "completed"}
       />
 
       <label className="flex items-start gap-3 rounded-2xl border border-navy-100 bg-ivory-50 px-3.5 py-3 cursor-pointer">
@@ -131,50 +188,65 @@ export default function AttendanceForm({
           className="w-4.5 h-4.5 mt-0.5 rounded border-navy-300 accent-[var(--color-mint-500)]"
         />
         <span className="text-sm text-ink-700">
-          Đã đăng điểm danh lên nhóm Messenger rồi
+          Đã đăng điểm danh lên nhóm lớp rồi
           <span className="block text-xs text-ink-400">
-            Chưa thì để trống — lưu xong, mục “Gửi bản sao lên Messenger” ở trang Hôm nay có sẵn tin để bạn dán vào nhóm.
+            Chưa thì để trống — lưu xong sẽ có nút <b>Gửi điểm danh vào nhóm</b> với tin soạn sẵn.
           </span>
         </span>
       </label>
 
       <div>
         <label className={label} htmlFor={`lesson-${classId}`}>
-          Nội dung bài học hôm nay
+          Nội dung bài học hôm nay{status === "completed" && <span className="text-coral-600"> *</span>}
         </label>
         <textarea
           id={`lesson-${classId}`}
           name="lesson_content"
+          required={status === "completed"}
           defaultValue={existing?.lesson_content || ""}
           placeholder="VD: Ôn hợp âm Am, Dm · Học bài mới: Chương 3"
-          rows={2}
+          rows={3}
           className={field}
         />
       </div>
 
       <div>
         <label className={label} htmlFor={`comment-${classId}`}>
-          Nhận xét học viên <span className="font-normal text-ink-400">(phụ huynh xem được qua link nhận xét)</span>
+          Nhận xét học viên <span className="font-normal text-ink-400">(không bắt buộc · phụ huynh xem được)</span>
         </label>
         <textarea
           id={`comment-${classId}`}
           name="student_comment"
           defaultValue={existing?.student_comment || ""}
           placeholder="VD: Con tập trung tốt, đọc được ng, ngh; còn nhầm dấu sắc và huyền"
-          rows={2}
+          rows={3}
           className={field}
         />
       </div>
 
       <div>
         <label className={label} htmlFor={`homework-${classId}`}>
-          Bài tập về nhà (BTVN) <span className="font-normal text-ink-400">(phụ huynh xem được)</span>
+          Bài tập về nhà (BTVN) <span className="font-normal text-ink-400">(không bắt buộc)</span>
         </label>
         <textarea
           id={`homework-${classId}`}
           name="homework"
           defaultValue={existing?.homework || ""}
           placeholder="VD: Luyện ngón 10 phút/ngày · Đọc bài 5 trang 12"
+          rows={3}
+          className={field}
+        />
+      </div>
+
+      <div>
+        <label className={label} htmlFor={`goal-${classId}`}>
+          Mục tiêu tiếp theo <span className="font-normal text-ink-400">(không bắt buộc)</span>
+        </label>
+        <textarea
+          id={`goal-${classId}`}
+          name="next_goal"
+          defaultValue={existing?.next_goal || ""}
+          placeholder="VD: Củng cố từ vựng trái cây · Luyện mẫu câu “Quả … có vị …”"
           rows={2}
           className={field}
         />
