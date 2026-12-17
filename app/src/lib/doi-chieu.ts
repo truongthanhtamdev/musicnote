@@ -113,7 +113,7 @@ export function buildReconcileCsv(
             result,
             no != null ? (pkg && !a.is_trial ? `${no}/${pkg.total}` : no) : "",
             counted ? "Có" : "Không",
-            counted ? (a.is_trial ? TRIAL_SESSION_RATE : payForDuration(rate, c?.duration_minutes)) : 0,
+            counted ? (a.is_trial ? TRIAL_SESSION_RATE : payForDuration(c?.teacher_rate60 || rate, c?.duration_minutes)) : 0,
             posted,
             a.lesson_content ?? "",
             [a.note, a.rescheduled_to_date ? `Học bù ${dmy(a.rescheduled_to_date)} ${a.rescheduled_to_time ?? ""}` : ""]

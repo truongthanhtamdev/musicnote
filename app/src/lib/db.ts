@@ -603,6 +603,9 @@ function migrate() {
   ensureColumn("attendance", "homework", "TEXT");
   // Mục tiêu buổi sau — mục 4 trong tin điểm danh gửi vào nhóm lớp.
   ensureColumn("attendance", "next_goal", "TEXT");
+  // Mức lương giáo viên (mức 60 phút) chốt riêng cho lớp lúc phụ huynh đăng ký —
+  // trống thì dùng mức chung của giáo viên. Lớp 45/30 phút tra bảng lương.
+  ensureColumn("classes", "teacher_rate60", "INTEGER");
   ensureColumn("classes", "report_token", "TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS report_summaries (
     token TEXT NOT NULL,

@@ -32,6 +32,8 @@ interface Row {
   subject: string;
   /** Thời lượng lớp (phút) — lương buổi theo bảng 60/45/30 phút. */
   minutes: number;
+  /** Mức lương GV chốt riêng cho lớp (60 phút), nếu có. */
+  class_rate: number | null;
 }
 
 type Violation = { level: "late" | "severe" | "nofb"; reason: string };
@@ -91,7 +93,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     .prepare(
       `SELECT a.id, a.class_id, a.teacher_id, a.session_date, a.status, a.is_trial, a.counts_as_used, a.late_checkin,
               a.fb_checkin_confirmed, a.created_at, a.rescheduled_to_date,
-              c.student_name, c.guardian_name, c.student_user_id, c.subject, COALESCE(c.duration_minutes, 60) AS minutes
+              c.student_name, c.guardian_name, c.student_user_id, c.subject, COALESCE(c.duration_minutes, 60) AS minutes, c.teacher_rate60 AS class_rate
          FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.session_date >= ? AND a.session_date <= ?
         ORDER BY a.session_date, a.id`
@@ -220,7 +222,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       const other = g.rows.filter((r) => r.status === "rescheduled" || r.status === "teacher_absent").length;
       const viol = g.rows.filter((r) => violations.has(r.id)).length;
       const money =
-        g.rows.filter((r) => isPaidSession(r) && !r.is_trial).reduce((s, r) => s + payForDuration(rate, r.minutes), 0) +
+        g.rows.filter((r) => isPaidSession(r) && !r.is_trial).reduce((s, r) => s + payForDuration(r.class_rate || rate, r.minutes), 0) +
         trial * TRIAL_SESSION_RATE;
       sumPaid += paid;
       sumTrial += trial;

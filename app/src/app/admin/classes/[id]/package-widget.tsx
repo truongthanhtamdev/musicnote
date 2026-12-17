@@ -26,6 +26,7 @@ export default function PackageWidget({
   tuition,
   canRecordPayment,
   wheelBonus = null,
+  rateSlot = null,
 }: {
   classId: number;
   subject: string;
@@ -35,6 +36,8 @@ export default function PackageWidget({
   canRecordPayment: boolean;
   /** Số buổi tặng khách quay trúng ở vòng quay may mắn (tìm theo số điện thoại). */
   wheelBonus?: number | null;
+  /** Ô chọn mức lương giáo viên cho lớp (chỉ Quản lý trở lên). */
+  rateSlot?: React.ReactNode;
 }) {
   const [isPending, startTransition] = useTransition();
   const [state, formAction, saving] = useActionState(saveClassPackageAction, initialState);
@@ -84,6 +87,7 @@ export default function PackageWidget({
           </span>
         )}
       </h2>
+      {rateSlot}
 
       {progress ? (
         <div className="mb-4">

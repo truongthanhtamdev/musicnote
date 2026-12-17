@@ -39,6 +39,7 @@ import EditClassForm from "./edit-class-form";
 import WeeklySlots from "./weekly-slots";
 import ClassActions from "./class-actions";
 import PackageWidget from "./package-widget";
+import TeacherRatePicker from "./teacher-rate-picker";
 import MergeWidget from "./merge-widget";
 import RestoreButton from "./restore-button";
 import { localFromSqlUtc } from "@/lib/format";
@@ -285,6 +286,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
             tuition={tuition}
             canRecordPayment={isAdmin}
             wheelBonus={wheelBonusForPhone(cls.student_phone)}
+            rateSlot={
+              canManage ? (
+                <TeacherRatePicker
+                  classId={cls.id}
+                  classRate={cls.teacher_rate60 ?? null}
+                  teacherRate={cls.teacher_id ? (getUserById(cls.teacher_id)?.pay_per_session ?? null) : null}
+                  teacherName={cls.teacher_id ? (getUserById(cls.teacher_id)?.name ?? null) : null}
+                  minutes={cls.duration_minutes || 60}
+                />
+              ) : null
+            }
           />
           <StudentLinkWidget
             classId={cls.id}

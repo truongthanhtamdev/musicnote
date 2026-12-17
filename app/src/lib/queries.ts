@@ -1150,6 +1150,8 @@ export interface AttendanceWithContext extends AttendanceRow {
   class_messenger_url?: string | null;
   /** Thời lượng lớp (phút) — lương buổi tính theo bảng 60/45/30 phút. */
   class_duration_minutes?: number | null;
+  /** Mức lương GV (60 phút) chốt riêng cho lớp, nếu có. */
+  class_teacher_rate60?: number | null;
   teacher_name: string;
   /** Số sao khách đã chấm cho buổi này, null nếu chưa chấm. */
   rating_stars: number | null;
@@ -1188,7 +1190,7 @@ export function listAttendance(filter?: {
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   return db
     .prepare(
-      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, c.duration_minutes AS class_duration_minutes, u.name as teacher_name,
+      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, c.duration_minutes AS class_duration_minutes, c.teacher_rate60 AS class_teacher_rate60, u.name as teacher_name,
               r.stars as rating_stars
        FROM attendance a
        JOIN classes c ON c.id = a.class_id
@@ -1275,13 +1277,13 @@ export function computePayroll(from: string, to: string, quota?: number): Payrol
   // Buổi thường theo thời lượng lớp — lương mỗi buổi tra bảng 60/45/30 phút.
   const durRows = db
     .prepare(
-      `SELECT a.teacher_id, COALESCE(c.duration_minutes, 60) AS minutes, COUNT(*) AS n
+      `SELECT a.teacher_id, COALESCE(c.duration_minutes, 60) AS minutes, c.teacher_rate60 AS class_rate, COUNT(*) AS n
          FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.is_trial = 0 AND ${PAID_SESSION_SQL} AND a.session_date >= ? AND a.session_date <= ?
-        GROUP BY a.teacher_id, minutes`
+        GROUP BY a.teacher_id, minutes, class_rate`
     )
-    .all(from, to) as { teacher_id: number; minutes: number; n: number }[];
-  const durByTeacher = new Map<number, { minutes: number; n: number }[]>();
+    .all(from, to) as { teacher_id: number; minutes: number; class_rate: number | null; n: number }[];
+  const durByTeacher = new Map<number, { minutes: number; class_rate: number | null; n: number }[]>();
   for (const d of durRows) durByTeacher.set(d.teacher_id, [...(durByTeacher.get(d.teacher_id) ?? []), d]);
 
   const adjustmentsByTeacher = new Map<number, PayrollAdjustmentRow[]>();
@@ -1294,29 +1296,39 @@ export function computePayroll(from: string, to: string, quota?: number): Payrol
   // Buổi điểm danh bù không tính công: quá 48h, hoặc vượt hạn mức tháng (lib/late-rules.ts).
   const lateRows = db
     .prepare(
-      `SELECT a.id, a.teacher_id, a.session_date, COALESCE(c.duration_minutes, 60) AS minutes
+      `SELECT a.id, a.teacher_id, a.session_date, COALESCE(c.duration_minutes, 60) AS minutes, c.teacher_rate60 AS class_rate
          FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.late_checkin = 1 AND a.is_trial = 0 AND ${PAID_SESSION_SQL} AND a.session_date >= ? AND a.session_date <= ?`
     )
-    .all(from, to) as { id: number; teacher_id: number; session_date: string; minutes: number }[];
+    .all(from, to) as { id: number; teacher_id: number; session_date: string; minutes: number; class_rate: number | null }[];
   const verdicts = lateVerdictsFor(lateRows, freeQuota);
   const unpaidByTeacher = new Map<number, number>();
-  const unpaidMinutes = new Map<number, number[]>();
+  const unpaidMinutes = new Map<number, { minutes: number; class_rate: number | null }[]>();
   for (const l of lateRows) {
     const v = verdicts.get(l.id);
     if (v && v.verdict !== "free") {
       unpaidByTeacher.set(l.teacher_id, (unpaidByTeacher.get(l.teacher_id) ?? 0) + 1);
-      unpaidMinutes.set(l.teacher_id, [...(unpaidMinutes.get(l.teacher_id) ?? []), l.minutes]);
+      unpaidMinutes.set(l.teacher_id, [...(unpaidMinutes.get(l.teacher_id) ?? []), l]);
     }
   }
 
   return rows.map((r) => {
     const unpaid = unpaidByTeacher.get(r.teacher_id) ?? 0;
     const rate = r.pay_per_session || 0;
-    const deduction = (unpaidMinutes.get(r.teacher_id) ?? []).reduce((s, m) => s + payForDuration(rate, m), 0);
-    const byDuration = (durByTeacher.get(r.teacher_id) ?? [])
-      .map((d) => ({ minutes: d.minutes, count: d.n, unit: payForDuration(rate, d.minutes) }))
-      .sort((a, b) => b.minutes - a.minutes);
+    // Lớp đã chốt mức lương riêng lúc đăng ký thì dùng mức đó, không thì mức chung của GV.
+    const deduction = (unpaidMinutes.get(r.teacher_id) ?? []).reduce(
+      (s, m) => s + payForDuration(m.class_rate || rate, m.minutes),
+      0
+    );
+    const merged = new Map<string, { minutes: number; count: number; unit: number }>();
+    for (const d of durByTeacher.get(r.teacher_id) ?? []) {
+      const unit = payForDuration(d.class_rate || rate, d.minutes);
+      const k = `${d.minutes}|${unit}`;
+      const cur = merged.get(k) ?? { minutes: d.minutes, count: 0, unit };
+      cur.count += d.n;
+      merged.set(k, cur);
+    }
+    const byDuration = [...merged.values()].sort((a, b) => b.minutes - a.minutes || b.unit - a.unit);
     const sessionPay = byDuration.reduce((s, d) => s + d.count * d.unit, 0);
     const adjustments = adjustmentsByTeacher.get(r.teacher_id) ?? [];
     const adjustmentTotal = adjustments.reduce((sum, a) => sum + a.amount, 0);

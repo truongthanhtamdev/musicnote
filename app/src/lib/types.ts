@@ -124,6 +124,8 @@ export interface ClassRow {
   start_date: string | null;
   /** Link nhóm Messenger của lớp (bản sao điểm danh); null là chưa gắn. */
   messenger_url?: string | null;
+  /** Mức lương GV (60 phút) chốt riêng cho lớp; null = theo mức chung của giáo viên. */
+  teacher_rate60?: number | null;
   /** Lần giáo viên rà / lưu thông tin lớp ở trang "Cập nhật lớp". */
   info_checked_at?: string | null;
   /** Lần giáo viên sửa lịch học ở trang đó — quản lý xem như ô tô vàng. */

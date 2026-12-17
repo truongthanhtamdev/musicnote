@@ -1696,3 +1696,24 @@ export async function teacherPauseCustomerAction(ids: number[]): Promise<{ error
   revalidatePath("/teacher/cap-nhat");
   return {};
 }
+
+/**
+ * Chốt mức lương giáo viên (mức 60 phút) cho lớp — bấm ở khung Gói học & học
+ * phí. Áp cho mọi lịch trong tuần dùng chung gói. `rate60` null = bỏ chốt,
+ * quay về mức chung của giáo viên. Buổi 45/30 phút tự tra bảng lương.
+ */
+export async function setClassTeacherRateAction(classId: number, rate60: number | null): Promise<{ error?: string }> {
+  const session = await assertRole(MANAGE_ROLES);
+  const rate = rate60 == null ? null : Math.round(rate60);
+  if (rate != null && (rate < 10000 || rate > 5000000)) return { error: "Mức lương không hợp lệ" };
+  const ids = customerClassIds(classId);
+  if (!ids.length) return { error: "Không tìm thấy lớp" };
+  const upd = db.prepare("UPDATE classes SET teacher_rate60 = ? WHERE id = ?");
+  for (const id of ids) upd.run(rate, id);
+  const c = db.prepare("SELECT student_name FROM classes WHERE id = ?").get(classId) as { student_name: string };
+  logAudit(session, "luong", `Chốt lương GV lớp ${c.student_name}: ${rate == null ? "theo mức chung của GV" : `${rate.toLocaleString("vi-VN")}đ/60 phút`}`);
+  revalidatePath(`/admin/classes/${classId}`);
+  revalidatePath("/admin/payroll");
+  revalidatePath("/teacher/earnings");
+  return {};
+}

@@ -58,7 +58,7 @@ export default async function TeacherEarningsPage({
       g.amount += TRIAL_SESSION_RATE;
     } else {
       g.taught++;
-      g.amount += payForDuration(rate, a.class_duration_minutes);
+      g.amount += payForDuration(a.class_teacher_rate60 || rate, a.class_duration_minutes);
     }
     perStudent.set(key, g);
   }
@@ -240,7 +240,7 @@ export default async function TeacherEarningsPage({
                   ) : null}
                 </span>
                 <span className="text-sm font-semibold text-ink-900 tabular shrink-0">
-                  {formatVND(a.is_trial ? TRIAL_SESSION_RATE : payForDuration(mine?.pay_per_session || 0, a.class_duration_minutes))}
+                  {formatVND(a.is_trial ? TRIAL_SESSION_RATE : payForDuration(a.class_teacher_rate60 || mine?.pay_per_session || 0, a.class_duration_minutes))}
                 </span>
               </li>
             ))}
