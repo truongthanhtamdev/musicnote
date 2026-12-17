@@ -34,7 +34,7 @@ interface Row {
 
 type Violation = { level: "late" | "severe" | "nofb"; reason: string };
 
-const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+export const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 function daysBetween(from: string, to: string): string[] {
   const out: string[] = [];
@@ -47,7 +47,10 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
-function label(r: Row, n: number | undefined): string {
+export function label(
+  r: Pick<Row, "status" | "is_trial" | "counts_as_used" | "rescheduled_to_date">,
+  n: number | undefined
+): string {
   if (r.status === "completed") return r.is_trial ? "HT" : n ? `B${n}` : "Dạy";
   if (r.status === "student_absent") return r.counts_as_used ? `${n ? `B${n} ` : ""}OFF tính` : "OFF";
   if (r.status === "teacher_absent") return "GV vắng";
@@ -55,7 +58,7 @@ function label(r: Row, n: number | undefined): string {
   return r.status;
 }
 
-const FILL = {
+export const FILL = {
   paid: "FFDFF3EA",
   trial: "FFE3F2FD",
   off: "FFF3F4F6",
@@ -65,8 +68,8 @@ const FILL = {
   head: "FFE8EEF5",
   total: "FFFFF3E0",
 };
-const solid = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-const thin: Partial<ExcelJS.Borders> = {
+export const solid = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+export const thin: Partial<ExcelJS.Borders> = {
   top: { style: "thin", color: { argb: "FFD0D7DE" } },
   left: { style: "thin", color: { argb: "FFD0D7DE" } },
   bottom: { style: "thin", color: { argb: "FFD0D7DE" } },

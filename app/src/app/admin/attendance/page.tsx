@@ -126,6 +126,12 @@ export default async function AttendancePage({
             <b>{all.filter((a) => a.status === "student_absent").length}</b> HS vắng ·{" "}
             <b>{all.filter((a) => a.status === "rescheduled").length}</b> dời lịch
           </span>
+          <a
+            href={`/admin/attendance/hoc-vien?from=${from}&to=${to}&classId=${studentClass.id}`}
+            className="font-semibold text-wood-700 hover:underline"
+          >
+            ⬇ Xuất buổi học của học viên này
+          </a>
           <Link href={`/admin/classes/${studentClass.id}`} className="font-semibold text-wood-700 hover:underline">
             Mở trang lớp →
           </Link>
@@ -202,6 +208,16 @@ export default async function AttendancePage({
           >
             <IconDownload className="w-4 h-4" />
             Xuất Excel
+          </a>
+          <a
+            href={`/admin/attendance/hoc-vien?from=${from}&to=${to}${teacherId ? `&teacherId=${teacherId}` : ""}${
+              studentClass ? `&classId=${studentClass.id}` : ""
+            }`}
+            className={btn.secondary}
+            title="Mỗi học viên một dòng: gói bao nhiêu buổi, đã dùng, còn lại, các buổi xếp ngang + sheet chi tiết từng buổi"
+          >
+            <IconDownload className="w-4 h-4" />
+            Xuất theo học viên
           </a>
           <a
             href={`/admin/attendance/export?from=${from}&to=${to}${
