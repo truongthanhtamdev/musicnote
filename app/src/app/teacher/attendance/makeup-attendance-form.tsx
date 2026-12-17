@@ -15,8 +15,7 @@ import { IconAlert, IconPlus } from "@/components/icons";
 import { btn, field, label } from "@/components/ui";
 import { TimeSelect } from "@/components/time-select";
 import { SessionNumberField } from "@/components/session-number-field";
-import { SendToGroupPanel } from "@/components/send-to-group";
-import { buildBackupMessage } from "@/lib/messenger-backup";
+import { sendToGroupAfterSave } from "@/components/send-to-group";
 
 const initialState: FormState = {};
 
@@ -42,54 +41,21 @@ export default function MakeupAttendanceForm({
   );
   const [isTrial, setIsTrial] = useState(pre?.nextNumber === 0);
   const [open, setOpen] = useState(!!pre);
-  const [state, formAction, pending] = useActionState(markAttendanceAction, initialState);
+  const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const res = await markAttendanceAction(prev, fd);
+    const cls = classes.find((c) => String(c.id) === String(fd.get("class_id")));
+    if (res.success && cls) sendToGroupAfterSave(fd, { studentName: cls.studentName ?? "", messengerUrl: cls.messengerUrl });
+    return res;
+  }, initialState);
   const [status, setStatus] = useState<AttendanceStatus>("completed");
 
   // Closing the modal unmounts the form, so there's nothing to reset —
   // adjusting state during render (rather than in an effect) avoids an
   // extra commit-then-rerender pass.
-  // Lưu xong: hiện tin soạn sẵn + nút gửi vào nhóm lớp (trừ khi giáo viên vắng).
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
-  const [sent, setSent] = useState<{ classId: number; date: string; message: string; url: string | null } | null>(
-    null
-  );
-
   const [handledState, setHandledState] = useState(state);
   if (state !== handledState) {
     setHandledState(state);
-    if (state.success) {
-      const fd = submitted;
-      const get = (k: string) => String(fd?.get(k) || "");
-      const st = (get("status") || "completed") as AttendanceStatus;
-      const cls = classes.find((c) => String(c.id) === get("class_id"));
-      if (fd && cls && st !== "teacher_absent") {
-        setSent({
-          classId: cls.id,
-          date: get("session_date"),
-          url: cls.messengerUrl ?? null,
-          message: buildBackupMessage({
-            studentName: cls.studentName ?? "",
-            sessionDate: get("session_date"),
-            status: st,
-            statusLabel: ATTENDANCE_STATUS_LABELS[st],
-            sessionNumber: get("is_trial") === "1" ? "0" : get("session_number"),
-            lessonContent: get("lesson_content"),
-            studentComment: get("student_comment"),
-            homework: get("homework"),
-            nextGoal: get("next_goal"),
-            rescheduledDate: get("rescheduled_to_date"),
-            rescheduledTime: get("rescheduled_to_time"),
-          }),
-        });
-      } else {
-        setOpen(false);
-      }
-    }
-  }
-
-  function close() {
-    setOpen(false);
-    setSent(null);
+    if (state.success) setOpen(false);
   }
 
   return (
@@ -101,26 +67,11 @@ export default function MakeupAttendanceForm({
 
       <Modal
         open={open}
-        onClose={close}
+        onClose={() => setOpen(false)}
         title="Điểm danh buổi học bù / dời lịch"
         subtitle="Dùng khi buổi học dời sang ngày khác, khi điểm danh lớp linh động, hoặc khi bổ sung cho lớp đã tạm dừng. Buổi này vẫn tính vào gói học của học viên."
       >
-        {sent ? (
-          <SendToGroupPanel
-            classId={sent.classId}
-            sessionDate={sent.date}
-            message={sent.message}
-            messengerUrl={sent.url}
-            onDone={close}
-          />
-        ) : (
-        <form
-          action={(fd: FormData) => {
-            setSubmitted(fd);
-            formAction(fd);
-          }}
-          className="space-y-4"
-        >
+        <form action={formAction} className="space-y-4">
           <div className="grid grid-cols-1 [&>*]:min-w-0 sm:grid-cols-2 gap-4">
             <div>
               <label className={label} htmlFor="m-class">
@@ -279,7 +230,6 @@ export default function MakeupAttendanceForm({
             {pending ? "Đang lưu..." : "Lưu điểm danh bù"}
           </button>
         </form>
-        )}
       </Modal>
     </>
   );

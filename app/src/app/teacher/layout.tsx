@@ -2,6 +2,7 @@ import { scheduleStart } from "@/lib/types";
 import { requireRole } from "@/lib/guard";
 import { AppShell, type NavItem } from "@/components/app-shell";
 import { NotificationsBanner } from "@/components/notifications-banner";
+import { SendToGroupHost } from "@/components/send-to-group";
 import {
   listClassesForTeacher,
   plannedClassesOn,
@@ -86,6 +87,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     >
       <NotificationsBanner userId={session.userId} />
       {children}
+      <SendToGroupHost />
     </AppShell>
   );
 }

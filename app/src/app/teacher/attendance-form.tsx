@@ -14,8 +14,7 @@ import { IconAlert, IconCheck } from "@/components/icons";
 import { btn, field, label } from "@/components/ui";
 import { TimeSelect } from "@/components/time-select";
 import { SessionNumberField } from "@/components/session-number-field";
-import { SendToGroupPanel } from "@/components/send-to-group";
-import { buildBackupMessage } from "@/lib/messenger-backup";
+import { sendToGroupAfterSave } from "@/components/send-to-group";
 
 const initialState: FormState = {};
 
@@ -47,69 +46,26 @@ export default function AttendanceForm({
   messengerUrl?: string | null;
   studentName?: string;
 }) {
-  const [state, formAction, pending] = useActionState(markAttendanceAction, initialState);
+  // Lưu xong thì mở luôn cửa sổ gửi nhóm ngay trong action — thẻ lớp ở trang
+  // Hôm nay biến mất cùng lúc với kết quả lưu, đợi lúc render là không kịp.
+  const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
+    const res = await markAttendanceAction(prev, fd);
+    if (res.success) sendToGroupAfterSave(fd, { studentName, messengerUrl, fallbackNumber: sessionNumber });
+    return res;
+  }, initialState);
   const defaultStatus = existing?.status || "completed";
   const [status, setStatus] = useState<AttendanceStatus>(defaultStatus);
 
   // Adjusting state during render (rather than in an effect) avoids an
   // extra commit-then-rerender pass.
-  // Tin gửi vào nhóm soạn từ đúng những gì vừa lưu.
-  const [submitted, setSubmitted] = useState<FormData | null>(null);
-  const [groupMessage, setGroupMessage] = useState<string | null>(null);
-
   const [handledState, setHandledState] = useState(state);
   if (state !== handledState) {
     setHandledState(state);
-    if (state.success) {
-      const fd = submitted;
-      const st = String(fd?.get("status") || status) as AttendanceStatus;
-      if (fd && st !== "teacher_absent") {
-        const get = (k: string) => String(fd.get(k) || "");
-        setGroupMessage(
-          buildBackupMessage({
-            studentName,
-            sessionDate,
-            status: st,
-            statusLabel: ATTENDANCE_STATUS_LABELS[st],
-            sessionNumber:
-              get("is_trial") === "1" ? "0" : get("session_number") || (sessionNumber ? String(sessionNumber) : ""),
-            lessonContent: get("lesson_content"),
-            studentComment: get("student_comment"),
-            homework: get("homework"),
-            nextGoal: get("next_goal"),
-            rescheduledDate: get("rescheduled_to_date"),
-            rescheduledTime: get("rescheduled_to_time"),
-          })
-        );
-      } else {
-        onSuccess?.();
-      }
-    }
-  }
-
-  if (groupMessage !== null) {
-    return (
-      <SendToGroupPanel
-        classId={classId}
-        sessionDate={sessionDate}
-        message={groupMessage}
-        messengerUrl={messengerUrl}
-        onDone={() => {
-          setGroupMessage(null);
-          onSuccess?.();
-        }}
-      />
-    );
+    if (state.success) onSuccess?.();
   }
 
   return (
-    <form
-      action={(fd: FormData) => {
-        setSubmitted(fd);
-        formAction(fd);
-      }}
-      className="space-y-4"
-    >
+    <form action={formAction} className="space-y-4">
       <input type="hidden" name="class_id" value={classId} />
       <input type="hidden" name="session_date" value={sessionDate} />
 

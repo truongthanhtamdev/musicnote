@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Modal } from "@/components/modal";
 import { confirmMessengerBackupAction } from "@/actions/attendance";
 import { IconCheck } from "@/components/icons";
 import { btn } from "@/components/ui";
 import { isZaloUrl, openLink } from "@/lib/open-app";
+import { buildBackupMessage } from "@/lib/messenger-backup";
+import { ATTENDANCE_STATUS_LABELS, type AttendanceStatus } from "@/lib/types";
 
 /**
  * Hiện ngay sau khi lưu điểm danh: tin soạn sẵn theo mẫu chung (sửa được) và
@@ -91,4 +94,84 @@ export function SendToGroupPanel({
       )}
     </div>
   );
+}
+
+export interface SendToGroupRequest {
+  classId: number;
+  sessionDate: string;
+  message: string;
+  messengerUrl: string | null | undefined;
+  /** "Bé Bon · 17/12" */
+  title?: string;
+}
+
+const EVENT = "send-to-group";
+
+/**
+ * Mở cửa sổ "Gửi điểm danh vào nhóm" sau khi lưu điểm danh. Cửa sổ nằm ở
+ * layout giáo viên (SendToGroupHost), nên vẫn hiện dù thẻ lớp vừa điểm danh đã
+ * rời khỏi danh sách "chưa điểm danh".
+ */
+export function showSendToGroup(req: SendToGroupRequest): void {
+  window.dispatchEvent(new CustomEvent<SendToGroupRequest>(EVENT, { detail: req }));
+}
+
+export function SendToGroupHost() {
+  const [req, setReq] = useState<SendToGroupRequest | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setReq((e as CustomEvent<SendToGroupRequest>).detail);
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, []);
+  return (
+    <Modal open={!!req} onClose={() => setReq(null)} title="Gửi điểm danh vào nhóm" subtitle={req?.title}>
+      {req && (
+        <SendToGroupPanel
+          key={`${req.classId}-${req.sessionDate}`}
+          classId={req.classId}
+          sessionDate={req.sessionDate}
+          message={req.message}
+          messengerUrl={req.messengerUrl}
+          onDone={() => setReq(null)}
+        />
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Gọi ngay sau khi lưu điểm danh thành công (trong action của form): soạn tin
+ * từ đúng những gì vừa lưu và mở cửa sổ gửi nhóm. Giáo viên vắng thì bỏ qua.
+ */
+export function sendToGroupAfterSave(
+  fd: FormData,
+  o: { studentName: string; messengerUrl: string | null | undefined; fallbackNumber?: number }
+): void {
+  const get = (k: string) => String(fd.get(k) || "");
+  const status = (get("status") || "completed") as AttendanceStatus;
+  if (status === "teacher_absent") return;
+  const classId = Number(get("class_id"));
+  const sessionDate = get("session_date");
+  showSendToGroup({
+    classId,
+    sessionDate,
+    messengerUrl: o.messengerUrl,
+    title: `${o.studentName} · ${sessionDate.slice(8, 10)}/${sessionDate.slice(5, 7)}`,
+    message: buildBackupMessage({
+      studentName: o.studentName,
+      sessionDate,
+      status,
+      statusLabel: ATTENDANCE_STATUS_LABELS[status],
+      sessionNumber:
+        get("is_trial") === "1"
+          ? "0"
+          : get("session_number") || (o.fallbackNumber ? String(o.fallbackNumber) : ""),
+      lessonContent: get("lesson_content"),
+      studentComment: get("student_comment"),
+      homework: get("homework"),
+      nextGoal: get("next_goal"),
+      rescheduledDate: get("rescheduled_to_date"),
+      rescheduledTime: get("rescheduled_to_time"),
+    }),
+  });
 }
