@@ -16,18 +16,39 @@ export function isZaloUrl(href: string | null | undefined): boolean {
   }
 }
 
-export function openZaloApp(e: { preventDefault(): void }, href: string): void {
-  if (typeof navigator === "undefined" || !isZaloUrl(href)) return;
+/** Link nhóm / chat Messenger (m.me, messenger.com). */
+export function isMessengerUrl(href: string | null | undefined): boolean {
+  if (!href) return false;
+  try {
+    return /(^|\.)(m\.me|messenger\.com)$/i.test(new URL(href).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Link Zalo hoặc Messenger trên điện thoại: mở thẳng APP thay vì trang web.
+ *  - Android: intent tới đúng app (Zalo / Messenger); chưa cài app thì về link web.
+ *  - iPhone: mở link ngay trong tab hiện tại để iOS chuyển sang app.
+ *  - Máy tính hoặc link khác: giữ nguyên.
+ */
+export function openChatApp(e: { preventDefault(): void }, href: string): void {
+  if (typeof navigator === "undefined") return;
+  const pkg = isZaloUrl(href) ? "com.zing.zalo" : isMessengerUrl(href) ? "com.facebook.orca" : null;
+  if (!pkg) return;
   const ua = navigator.userAgent;
   if (/Android/i.test(ua)) {
     e.preventDefault();
     const u = new URL(href);
-    window.location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.zing.zalo;S.browser_fallback_url=${encodeURIComponent(href)};end`;
+    window.location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(href)};end`;
   } else if (/iPhone|iPad|iPod/i.test(ua)) {
     e.preventDefault();
     window.location.href = href;
   }
 }
+
+/** Tên cũ — vẫn dùng ở nhiều nơi. */
+export const openZaloApp = openChatApp;
 
 /** Đang mở web bên trong app khác (Zalo, Facebook, Messenger, Instagram…)? */
 export function inAppBrowserName(ua: string): string | null {
@@ -38,9 +59,9 @@ export function inAppBrowserName(ua: string): string | null {
   return null;
 }
 
-/** Mở link (không qua thẻ <a>): link Zalo trên điện thoại thì mở app Zalo, còn lại mở tab mới. */
+/** Mở link (không qua thẻ <a>): link Zalo / Messenger trên điện thoại thì mở app, còn lại mở tab mới. */
 export function openLink(href: string): void {
   let prevented = false;
-  openZaloApp({ preventDefault: () => (prevented = true) }, href);
+  openChatApp({ preventDefault: () => (prevented = true) }, href);
   if (!prevented) window.open(href, "_blank", "noopener");
 }
