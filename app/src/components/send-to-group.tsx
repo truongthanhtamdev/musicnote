@@ -28,7 +28,9 @@ export function SendToGroupPanel({
   onDone?: () => void;
 }) {
   const [text, setText] = useState(message);
-  const [sent, setSent] = useState(false);
+  // "copied" = chỉ chép tin; "sent" = chép + mở nhóm.
+  const [done, setDone] = useState<null | "copied" | "sent">(null);
+  const [touch, setTouch] = useState(false);
   const [, startTransition] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
   const app = messengerUrl ? (isZaloUrl(messengerUrl) ? "Zalo" : "Messenger") : null;
@@ -38,16 +40,31 @@ export function SendToGroupPanel({
     document.execCommand("copy");
   }
 
+  function copyText(): Promise<void> {
+    return navigator.clipboard
+      ? navigator.clipboard.writeText(text).catch(() => fallbackCopy())
+      : Promise.resolve(fallbackCopy());
+  }
+
+  function markDone(kind: "copied" | "sent") {
+    setTouch(window.matchMedia?.("(pointer: coarse)").matches ?? false);
+    setDone(kind);
+    startTransition(() => confirmMessengerBackupAction(classId, sessionDate));
+  }
+
+  function copyOnly() {
+    void copyText();
+    markDone("copied");
+  }
+
   function send() {
     // Chép tin XONG rồi mới mở nhóm — iPhone mở nhóm ngay trong tab này, mở
     // sớm quá thì tin chưa kịp vào bộ nhớ. Chép chỉ mất vài mili giây nên vẫn
     // còn trong cú bấm, trình duyệt không chặn mở app.
-    const copyDone = navigator.clipboard
-      ? navigator.clipboard.writeText(text).catch(() => fallbackCopy())
-      : Promise.resolve(fallbackCopy());
-    if (messengerUrl) void copyDone.finally(() => openLink(messengerUrl));
-    setSent(true);
-    startTransition(() => confirmMessengerBackupAction(classId, sessionDate));
+    void copyText().finally(() => {
+      if (messengerUrl) openLink(messengerUrl);
+    });
+    markDone("sent");
   }
 
   return (
@@ -66,30 +83,46 @@ export function SendToGroupPanel({
         className="w-full rounded-xl border border-navy-200 bg-ivory-50 px-3 py-2 text-sm leading-relaxed"
       />
 
-      <button
-        type="button"
-        onClick={send}
-        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#A033FF] text-white py-3 text-base font-semibold hover:brightness-110"
-      >
-        📤 {app ? `Gửi điểm danh vào nhóm ${app}` : "Chép tin điểm danh"}
-      </button>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button type="button" onClick={copyOnly} className={`${btn.secondary} sm:w-40 py-3 text-base justify-center`}>
+          📋 Copy tin
+        </button>
+        {messengerUrl && (
+          <button
+            type="button"
+            onClick={send}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#A033FF] text-white py-3 text-base font-semibold hover:brightness-110"
+          >
+            📤 Copy &amp; gửi vào nhóm {app}
+          </button>
+        )}
+      </div>
 
       {!messengerUrl && (
         <p className="text-xs text-ink-400">
-          Lớp này chưa gắn link nhóm — nút chỉ chép tin. Gắn link nhóm ở Lịch dạy → Sửa để lần sau bấm là mở đúng
-          nhóm.
+          Lớp này chưa gắn link nhóm nên chưa có nút mở nhóm — copy tin rồi tự mở nhóm để dán. Gắn link nhóm ở Lịch
+          dạy → Sửa để lần sau bấm là mở đúng nhóm.
         </p>
       )}
-      {sent && (
+      {done && (
         <p className="text-sm text-mint-700">
-          ✓ Đã chép tin{messengerUrl ? ` và mở nhóm ${app}` : ""} — giữ ngón tay vào ô chat → <b>Dán</b> → gửi.
+          ✓ Đã copy tin{done === "sent" ? ` và mở nhóm ${app}` : ""} —{" "}
+          {touch ? (
+            <>
+              giữ ngón tay vào ô chat → <b>Dán</b> → gửi.
+            </>
+          ) : (
+            <>
+              bấm vào ô chat, nhấn <b>Ctrl + V</b> (máy Mac: <b>⌘ + V</b>) → Enter.
+            </>
+          )}{" "}
           Nhớ gửi kèm hình ảnh buổi học nhé.
         </p>
       )}
 
       {onDone && (
         <button type="button" onClick={onDone} className={`${btn.secondary} w-full py-2.5`}>
-          {sent ? "Xong" : "Để sau (gửi lại ở trang Hôm nay)"}
+          {done ? "Xong" : "Để sau (gửi lại ở trang Hôm nay)"}
         </button>
       )}
     </div>
