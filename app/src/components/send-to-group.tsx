@@ -119,6 +119,12 @@ export function SendToGroupPanel({
           Nhớ gửi kèm hình ảnh buổi học nhé.
         </p>
       )}
+      {done === "sent" && app === "Zalo" && !touch && (
+        <p className="text-xs text-ink-500 bg-ivory-50 border border-navy-100 rounded-xl px-3 py-2">
+          Máy tính: trang zalo.me mở ra → bấm <b>Mở Zalo</b>. Lần đầu trình duyệt hỏi “Mở Zalo?” → tick{" "}
+          <b>Luôn cho phép</b> → Mở. Từ lần sau bấm là vào thẳng app Zalo PC.
+        </p>
+      )}
 
       {onDone && (
         <button type="button" onClick={onDone} className={`${btn.secondary} w-full py-2.5`}>
