@@ -15,7 +15,9 @@ export async function GET(req: NextRequest) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return new Response("Thiếu khoảng ngày", { status: 400 });
   }
-  const buf = await payrollDetailXlsx(from, to);
+  // Trang Điểm danh lọc theo một giáo viên thì chỉ xuất sheet của giáo viên đó.
+  const teacherId = Number(searchParams.get("teacherId")) || undefined;
+  const buf = await payrollDetailXlsx(from, to, teacherId);
   return new Response(new Uint8Array(buf), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

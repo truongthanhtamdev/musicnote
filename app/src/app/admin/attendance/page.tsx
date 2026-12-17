@@ -196,13 +196,21 @@ export default async function AttendancePage({
             Lọc
           </button>
           <a
+            href={`/admin/payroll/export-detail?from=${from}&to=${to}${teacherId ? `&teacherId=${teacherId}` : ""}`}
+            className={btn.secondary}
+            title="Mỗi giáo viên một sheet: học viên theo hàng, ngày theo cột, tô màu buổi điểm danh sai quy định"
+          >
+            <IconDownload className="w-4 h-4" />
+            Xuất Excel
+          </a>
+          <a
             href={`/admin/attendance/export?from=${from}&to=${to}${
               teacherId ? `&teacherId=${teacherId}` : ""
             }${sp.status ? `&status=${sp.status}` : ""}`}
-            className={btn.secondary}
+            className={btn.ghost}
+            title="Danh sách từng buổi (dạng dọc)"
           >
-            <IconDownload className="w-4 h-4" />
-            Xuất CSV
+            CSV
           </a>
           <Link href="/admin/attendance" className={btn.ghost}>
             Xoá lọc
