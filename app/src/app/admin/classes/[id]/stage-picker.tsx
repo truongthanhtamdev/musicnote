@@ -2,14 +2,22 @@
 
 import { useState, useTransition } from "react";
 import { setClassStageAction } from "@/actions/classes";
-import { DAY_LABELS, classStage } from "@/lib/types";
+import { DAY_LABELS, classStage, type ClassStage } from "@/lib/types";
 import { addDays, toISODate, now } from "@/lib/format";
 import { TimeSelect } from "@/components/time-select";
 import { btn, field } from "@/components/ui";
 import ClassStatusBadge from "../status-badge";
 
-/** Ba trạng thái chọn được: đang học, tạm nghỉ, học xong. */
-const SIMPLE_STAGES: Record<string, string> = { studying: "Đang học", paused: "Tạm OFF", done: "Xong (DONE)" };
+/** Đủ các trạng thái theo bảng màu trung tâm (như file Excel cũ), chia nhóm cho dễ chọn. */
+const STAGE_GROUPS: { label: string; stages: ClassStage[] }[] = [
+  {
+    label: "Đang học",
+    stages: ["studying", "studying_unpaid", "studying_partial", "new_course_announced", "new_course_awaiting", "new_course_paid"],
+  },
+  { label: "Học thử", stages: ["trial", "trial_awaiting_fee"] },
+  { label: "Tạm nghỉ", stages: ["paused", "paused_partial", "study_later"] },
+  { label: "Kết thúc", stages: ["done", "dropped", "not_studying"] },
+];
 
 /**
  * Chọn trạng thái lớp theo bảng màu trung tâm.
@@ -76,11 +84,14 @@ export default function ClassStagePicker({
         onChange={(e) => onPick(e.target.value)}
         className={`${field} w-auto py-1.5`}
       >
-        {/* Chỉ 3 trạng thái hay dùng; lớp đang ở trạng thái khác (Học thử…) vẫn hiện trạng thái đó. */}
-        {[...(SIMPLE_STAGES[saved] ? [] : [saved]), ...Object.keys(SIMPLE_STAGES)].map((v) => (
-          <option key={v} value={v}>
-            {SIMPLE_STAGES[v] ?? classStage(v).label}
-          </option>
+        {STAGE_GROUPS.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.stages.map((v) => (
+              <option key={v} value={v}>
+                {classStage(v).label}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
 
