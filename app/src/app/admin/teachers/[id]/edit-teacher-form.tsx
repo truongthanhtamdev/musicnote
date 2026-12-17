@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { updateTeacherAction, type FormState } from "@/actions/teachers";
-import { parseLanguages, parseSubjects, SUBJECT_SUGGESTIONS, type UserRow } from "@/lib/types";
+import { durationPayLabel, parseLanguages, parseSubjects, SUBJECT_SUGGESTIONS, type UserRow } from "@/lib/types";
 import { MoneyInput } from "@/components/money-input";
 
 const initialState: FormState = {};
@@ -58,12 +58,17 @@ export default function EditTeacherForm({ teacher }: { teacher: UserRow }) {
         />
       </div>
       <div>
-        <label className="block text-xs text-ink-500 mb-1">Lương/buổi (VNĐ)</label>
+        <label className="block text-xs text-ink-500 mb-1">
+          Lương/buổi 60 phút (VNĐ) <span className="text-ink-400">— lớp 45 / 30 phút tự tính theo bảng lương</span>
+        </label>
         <MoneyInput
           name="pay_per_session"
           defaultValue={teacher.pay_per_session || ""}
           className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm tabular"
         />
+        {teacher.pay_per_session ? (
+          <p className="mt-1 text-xs text-ink-500 tabular">{durationPayLabel(teacher.pay_per_session)}</p>
+        ) : null}
       </div>
       <div>
         <label className="block text-xs text-ink-500 mb-1">Ngôn ngữ dạy được</label>

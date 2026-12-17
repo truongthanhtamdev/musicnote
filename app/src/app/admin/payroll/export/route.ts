@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const rows = computePayroll(from, to);
 
   const header =
-    "Giao vien,So buoi da day,Buoi thu,Diem danh bu,Buoi khong tinh cong,Tien bi tru,Don gia/buoi,Thuong/tip,Thanh tien\n";
+    "Giao vien,So buoi da day,Buoi thu,Diem danh bu,Buoi khong tinh cong,Tien bi tru,Don gia 60 phut,Buoi theo thoi luong,Tien cong buoi,Thuong/tip,Thanh tien\n";
   const body = rows
     .map((r) =>
       [
@@ -26,6 +26,8 @@ export async function GET(req: NextRequest) {
         r.unpaid_late_sessions,
         r.late_deduction,
         r.pay_per_session || 0,
+        `"${r.by_duration.map((d) => `${d.count}x${d.minutes}p@${d.unit}`).join(" ")}"`,
+        r.session_pay,
         r.adjustment_total,
         r.total_pay,
       ].join(",")

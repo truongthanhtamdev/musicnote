@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { computePayroll, getPackageProgressForClasses, listAttendance, sessionNumberMap } from "./queries";
-import { ATTENDANCE_STATUS_LABELS, DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey, type ClassRow } from "./types";
+import { ATTENDANCE_STATUS_LABELS, DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, payForDuration, personKey, type ClassRow } from "./types";
 
 /** Một ô CSV, giữ nguyên dấu phẩy / xuống dòng bên trong. */
 const cell = (v: string | number | null | undefined) => `"${(v == null ? "" : String(v)).replace(/"/g, '""')}"`;
@@ -113,7 +113,7 @@ export function buildReconcileCsv(
             result,
             no != null ? (pkg && !a.is_trial ? `${no}/${pkg.total}` : no) : "",
             counted ? "Có" : "Không",
-            counted ? (a.is_trial ? TRIAL_SESSION_RATE : rate) : 0,
+            counted ? (a.is_trial ? TRIAL_SESSION_RATE : payForDuration(rate, c?.duration_minutes)) : 0,
             posted,
             a.lesson_content ?? "",
             [a.note, a.rescheduled_to_date ? `Học bù ${dmy(a.rescheduled_to_date)} ${a.rescheduled_to_time ?? ""}` : ""]

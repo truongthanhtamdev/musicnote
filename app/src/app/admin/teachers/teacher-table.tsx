@@ -114,7 +114,7 @@ export default function TeacherTable({
               <Th>Chuyên môn</Th>
               <Th>Ngôn ngữ</Th>
               <Th className="text-right">Số lớp</Th>
-              {isAdmin && <Th className="text-right">Lương/buổi</Th>}
+              {isAdmin && <Th className="text-right">Lương 60 phút</Th>}
               <Th>Trạng thái</Th>
               <Th />
             </tr>

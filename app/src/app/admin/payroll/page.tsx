@@ -128,7 +128,7 @@ export default async function PayrollPage({
                 <Th className="text-right">Buổi thử</Th>
                 <Th className="text-right">Điểm danh bù</Th>
                 <Th className="text-right">Trừ tiền</Th>
-                <Th className="text-right">Đơn giá</Th>
+                <Th className="text-right">Đơn giá (theo thời lượng)</Th>
                 <Th className="text-right">Thưởng</Th>
                 <Th className="text-right">Thành tiền</Th>
               </tr>
@@ -177,7 +177,19 @@ export default async function PayrollPage({
                     )}
                   </td>
                   <td className="px-4 py-3 text-right tabular text-ink-700 whitespace-nowrap">
-                    {r.pay_per_session ? formatVND(r.pay_per_session) : "–"}
+                    {r.pay_per_session ? (
+                      <>
+                        {formatVND(r.pay_per_session)}
+                        <span className="text-ink-400">/60&apos;</span>
+                        {r.by_duration.map((d) => (
+                          <span key={d.minutes} className="block text-[11px] text-ink-500">
+                            {d.count} buổi {d.minutes}&apos; × {formatVND(d.unit)}
+                          </span>
+                        ))}
+                      </>
+                    ) : (
+                      "–"
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <BonusCell

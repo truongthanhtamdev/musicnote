@@ -746,6 +746,42 @@ export const NEW_CLASS_DAYS = 30;
 /** Flat rate paid to the teacher for a trial ("buổi thử") session, regardless of their normal per-session rate. */
 export const TRIAL_SESSION_RATE = 50000;
 
+/**
+ * Bảng lương theo thời lượng buổi dạy (bảng của trung tâm): đơn giá của giáo
+ * viên là mức 60 phút; lớp 45 / 30 phút tra theo bảng này.
+ */
+export const DURATION_PAY_TABLE: { 60: number; 45: number; 30: number }[] = [
+  { 60: 125000, 45: 100000, 30: 75000 },
+  { 60: 150000, 45: 115000, 30: 85000 },
+  { 60: 200000, 45: 150000, 30: 100000 },
+];
+
+/**
+ * Lương một buổi theo thời lượng lớp. `rate60` = đơn giá 60 phút của giáo viên.
+ *  - 60 phút (55–75): đúng đơn giá.
+ *  - 45 / 30 phút: tra bảng; mức 60 phút không có trong bảng thì lấy theo tỉ lệ
+ *    của dòng gần nhất, làm tròn tới 5.000đ.
+ *  - Dài hơn 75 phút (VD 90, 120): tính theo tỉ lệ phút so với 60.
+ */
+export function payForDuration(rate60: number, minutes: number | null | undefined): number {
+  if (!rate60) return 0;
+  const m = minutes || 60;
+  if (m > 75) return Math.round((rate60 * m) / 60 / 5000) * 5000;
+  if (m >= 55) return rate60;
+  const slot: 45 | 30 = m >= 38 ? 45 : 30;
+  const exact = DURATION_PAY_TABLE.find((r) => r[60] === rate60);
+  if (exact) return exact[slot];
+  const nearest = DURATION_PAY_TABLE.reduce((a, b) => (Math.abs(b[60] - rate60) < Math.abs(a[60] - rate60) ? b : a));
+  return Math.round((rate60 * nearest[slot]) / nearest[60] / 5000) * 5000;
+}
+
+/** "125.000đ (60') · 100.000đ (45') · 75.000đ (30')" — hiện cho quản lý / giáo viên xem. */
+export function durationPayLabel(rate60: number): string {
+  if (!rate60) return "";
+  const f = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
+  return `${f(rate60)} (60') · ${f(payForDuration(rate60, 45))} (45') · ${f(payForDuration(rate60, 30))} (30')`;
+}
+
 export const LANGUAGE_LABELS: Record<ClassLanguage, string> = {
   vi: "Tiếng Việt",
   en: "Tiếng Anh",

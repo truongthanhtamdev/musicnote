@@ -64,7 +64,7 @@ export default function NewTeacherForm() {
         />
         <MoneyInput
           name="pay_per_session"
-          placeholder="Lương/buổi (VNĐ)"
+          placeholder="Lương/buổi 60 phút (VNĐ)"
           className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm tabular"
         />
         <div className="col-span-2 flex gap-2">

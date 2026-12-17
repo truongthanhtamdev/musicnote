@@ -4,7 +4,7 @@ import { firstDayOfMonth, formatVND, lastDayOfMonth, monthRangeOf, todayISO } fr
 import { MonthSelect } from "@/components/month-select";
 import { db } from "@/lib/db";
 import { MonthNav } from "@/components/month-nav";
-import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey, teacherSees } from "@/lib/types";
+import { DAY_LABELS, TRIAL_SESSION_RATE, payForDuration, isPaidSession, personKey, teacherSees } from "@/lib/types";
 import { IconCheckCircle, IconDownload, IconFilter, IconWallet } from "@/components/icons";
 import { Card, MetricCard, PageHeader, btn, field, label } from "@/components/ui";
 import PayrollConfirm from "./payroll-confirm";
@@ -58,7 +58,7 @@ export default async function TeacherEarningsPage({
       g.amount += TRIAL_SESSION_RATE;
     } else {
       g.taught++;
-      g.amount += rate;
+      g.amount += payForDuration(rate, a.class_duration_minutes);
     }
     perStudent.set(key, g);
   }
@@ -130,8 +130,13 @@ export default async function TeacherEarningsPage({
           tone="amber"
         />
         <MetricCard
-          label="Đơn giá mỗi tiết"
+          label="Đơn giá mỗi tiết (60 phút)"
           value={mine?.pay_per_session ? formatVND(mine.pay_per_session) : "—"}
+          hint={
+            mine?.pay_per_session
+              ? `45 phút: ${formatVND(payForDuration(mine.pay_per_session, 45))} · 30 phút: ${formatVND(payForDuration(mine.pay_per_session, 30))}`
+              : undefined
+          }
           tone="navy"
         />
         <MetricCard
@@ -235,7 +240,7 @@ export default async function TeacherEarningsPage({
                   ) : null}
                 </span>
                 <span className="text-sm font-semibold text-ink-900 tabular shrink-0">
-                  {formatVND(a.is_trial ? TRIAL_SESSION_RATE : mine?.pay_per_session || 0)}
+                  {formatVND(a.is_trial ? TRIAL_SESSION_RATE : payForDuration(mine?.pay_per_session || 0, a.class_duration_minutes))}
                 </span>
               </li>
             ))}

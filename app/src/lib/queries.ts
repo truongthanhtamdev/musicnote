@@ -16,6 +16,7 @@ import {
   REMINDER_DAYS,
   TIME_SLOTS,
   TRIAL_SESSION_RATE,
+  payForDuration,
   type AttendanceRow,
   type AttendanceStatus,
   type BusySlotRow,
@@ -1147,6 +1148,8 @@ export interface AttendanceWithContext extends AttendanceRow {
   student_user_id: number | null;
   /** Nhóm Messenger của lớp — để gửi bản sao điểm danh khi sửa lại. */
   class_messenger_url?: string | null;
+  /** Thời lượng lớp (phút) — lương buổi tính theo bảng 60/45/30 phút. */
+  class_duration_minutes?: number | null;
   teacher_name: string;
   /** Số sao khách đã chấm cho buổi này, null nếu chưa chấm. */
   rating_stars: number | null;
@@ -1185,7 +1188,7 @@ export function listAttendance(filter?: {
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   return db
     .prepare(
-      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, u.name as teacher_name,
+      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, c.duration_minutes AS class_duration_minutes, u.name as teacher_name,
               r.stars as rating_stars
        FROM attendance a
        JOIN classes c ON c.id = a.class_id
@@ -1210,6 +1213,10 @@ export interface PayrollRow {
   unpaid_late_sessions: number;
   /** Tiền bị trừ vì các buổi không tính công ở trên. */
   late_deduction: number;
+  /** Tiền công các buổi thường (đã tính theo thời lượng lớp 60/45/30 phút). */
+  session_pay: number;
+  /** Số buổi theo thời lượng: [{ minutes: 45, count: 8, unit: 100000 }, …]. */
+  by_duration: { minutes: number; count: number; unit: number }[];
   /** Thưởng, tip, phụ cấp cộng thêm (hoặc trừ bớt, khi âm) trong kỳ. */
   adjustment_total: number;
   adjustments: PayrollAdjustmentRow[];
@@ -1262,8 +1269,20 @@ export function computePayroll(from: string, to: string, quota?: number): Payrol
     )
     .all(from, to) as Omit<
     PayrollRow,
-    "total_pay" | "unpaid_late_sessions" | "late_deduction" | "adjustment_total" | "adjustments"
+    "total_pay" | "unpaid_late_sessions" | "late_deduction" | "adjustment_total" | "adjustments" | "session_pay" | "by_duration"
   >[];
+
+  // Buổi thường theo thời lượng lớp — lương mỗi buổi tra bảng 60/45/30 phút.
+  const durRows = db
+    .prepare(
+      `SELECT a.teacher_id, COALESCE(c.duration_minutes, 60) AS minutes, COUNT(*) AS n
+         FROM attendance a JOIN classes c ON c.id = a.class_id
+        WHERE a.is_trial = 0 AND ${PAID_SESSION_SQL} AND a.session_date >= ? AND a.session_date <= ?
+        GROUP BY a.teacher_id, minutes`
+    )
+    .all(from, to) as { teacher_id: number; minutes: number; n: number }[];
+  const durByTeacher = new Map<number, { minutes: number; n: number }[]>();
+  for (const d of durRows) durByTeacher.set(d.teacher_id, [...(durByTeacher.get(d.teacher_id) ?? []), d]);
 
   const adjustmentsByTeacher = new Map<number, PayrollAdjustmentRow[]>();
   for (const a of listPayrollAdjustments(from, to)) {
@@ -1275,31 +1294,42 @@ export function computePayroll(from: string, to: string, quota?: number): Payrol
   // Buổi điểm danh bù không tính công: quá 48h, hoặc vượt hạn mức tháng (lib/late-rules.ts).
   const lateRows = db
     .prepare(
-      `SELECT a.id, a.teacher_id, a.session_date FROM attendance a
+      `SELECT a.id, a.teacher_id, a.session_date, COALESCE(c.duration_minutes, 60) AS minutes
+         FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.late_checkin = 1 AND a.is_trial = 0 AND ${PAID_SESSION_SQL} AND a.session_date >= ? AND a.session_date <= ?`
     )
-    .all(from, to) as { id: number; teacher_id: number; session_date: string }[];
+    .all(from, to) as { id: number; teacher_id: number; session_date: string; minutes: number }[];
   const verdicts = lateVerdictsFor(lateRows, freeQuota);
   const unpaidByTeacher = new Map<number, number>();
+  const unpaidMinutes = new Map<number, number[]>();
   for (const l of lateRows) {
     const v = verdicts.get(l.id);
-    if (v && v.verdict !== "free") unpaidByTeacher.set(l.teacher_id, (unpaidByTeacher.get(l.teacher_id) ?? 0) + 1);
+    if (v && v.verdict !== "free") {
+      unpaidByTeacher.set(l.teacher_id, (unpaidByTeacher.get(l.teacher_id) ?? 0) + 1);
+      unpaidMinutes.set(l.teacher_id, [...(unpaidMinutes.get(l.teacher_id) ?? []), l.minutes]);
+    }
   }
 
   return rows.map((r) => {
     const unpaid = unpaidByTeacher.get(r.teacher_id) ?? 0;
     const rate = r.pay_per_session || 0;
-    const deduction = rate * unpaid;
+    const deduction = (unpaidMinutes.get(r.teacher_id) ?? []).reduce((s, m) => s + payForDuration(rate, m), 0);
+    const byDuration = (durByTeacher.get(r.teacher_id) ?? [])
+      .map((d) => ({ minutes: d.minutes, count: d.n, unit: payForDuration(rate, d.minutes) }))
+      .sort((a, b) => b.minutes - a.minutes);
+    const sessionPay = byDuration.reduce((s, d) => s + d.count * d.unit, 0);
     const adjustments = adjustmentsByTeacher.get(r.teacher_id) ?? [];
     const adjustmentTotal = adjustments.reduce((sum, a) => sum + a.amount, 0);
     return {
       ...r,
       unpaid_late_sessions: unpaid,
       late_deduction: deduction,
+      session_pay: sessionPay,
+      by_duration: byDuration,
       adjustment_total: adjustmentTotal,
       adjustments,
       total_pay:
-        rate * r.completed_sessions +
+        sessionPay +
         TRIAL_SESSION_RATE * r.trial_sessions -
         deduction +
         adjustmentTotal,

@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { db } from "./db";
 import { computePayroll, getLateCheckinQuota, sessionNumberMap } from "./queries";
 import { lateLabel, lateVerdictsFor } from "./late-rules";
-import { DAY_LABELS, TRIAL_SESSION_RATE, isPaidSession, personKey } from "./types";
+import { DAY_LABELS, TRIAL_SESSION_RATE, durationPayLabel, isPaidSession, payForDuration, personKey } from "./types";
 
 /**
  * Bảng chấm công chi tiết (Excel): sheet "Tổng hợp" + mỗi giáo viên một sheet.
@@ -30,6 +30,8 @@ interface Row {
   guardian_name: string | null;
   student_user_id: number | null;
   subject: string;
+  /** Thời lượng lớp (phút) — lương buổi theo bảng 60/45/30 phút. */
+  minutes: number;
 }
 
 type Violation = { level: "late" | "severe" | "nofb"; reason: string };
@@ -89,7 +91,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     .prepare(
       `SELECT a.id, a.class_id, a.teacher_id, a.session_date, a.status, a.is_trial, a.counts_as_used, a.late_checkin,
               a.fb_checkin_confirmed, a.created_at, a.rescheduled_to_date,
-              c.student_name, c.guardian_name, c.student_user_id, c.subject
+              c.student_name, c.guardian_name, c.student_user_id, c.subject, COALESCE(c.duration_minutes, 60) AS minutes
          FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.session_date >= ? AND a.session_date <= ?
         ORDER BY a.session_date, a.id`
@@ -110,7 +112,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     "Giáo viên",
     "Buổi tính công",
     "Học thử",
-    "Đơn giá",
+    "Đơn giá 60 phút",
     "Quên điểm danh (bù)",
     "Bù quá 48h",
     "Không tính công (quá 48h / vượt hạn mức)",
@@ -163,7 +165,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       views: [{ state: "frozen", xSplit: 4, ySplit: 5 }],
     });
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
-    ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate.toLocaleString("vi-VN")}đ/buổi · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
+    ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
     ws.addRow([
       "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF tính = HS vắng không báo (tính công) · OFF = vắng có báo · Dời = dời lịch · GV vắng",
     ]);
@@ -217,7 +219,9 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       const off = g.rows.filter((r) => r.status === "student_absent" && !r.counts_as_used).length;
       const other = g.rows.filter((r) => r.status === "rescheduled" || r.status === "teacher_absent").length;
       const viol = g.rows.filter((r) => violations.has(r.id)).length;
-      const money = paid * rate + trial * TRIAL_SESSION_RATE;
+      const money =
+        g.rows.filter((r) => isPaidSession(r) && !r.is_trial).reduce((s, r) => s + payForDuration(rate, r.minutes), 0) +
+        trial * TRIAL_SESSION_RATE;
       sumPaid += paid;
       sumTrial += trial;
       sumMoney += money;
