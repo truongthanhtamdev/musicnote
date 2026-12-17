@@ -113,7 +113,7 @@ Tên group: **MS/MR [Tên khách] - [Nước] (+giờ lệch) - GV [Tên GV]**. 
 # III. QUY ĐỊNH PHẠT
 ## Trường hợp quên lịch dạy
 - **Lần 1:** bị tính trừ **500.000 VNĐ/lần/tiết**.
-- **Từ lần thứ 2:** bị tính trừ **500.000 VNĐ/lần/tiết** + cân nhắc **thu hồi tất cả các lớp** và **chấm dứt hợp đồng**.
+- **Lần 2:** bị tính trừ **500.000 VNĐ/lần/tiết** + **cảnh cáo, nhắc nhở**.
 ! Quên lớp **2–3 lần trong 1 tháng** → cân nhắc **ngừng hợp tác**.
 
 ## Trường hợp quên điểm danh trong ngày
