@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
     pkg: searchParams.get("pkg") || undefined,
     remaining: searchParams.get("remaining") || undefined,
     over: searchParams.get("over") || undefined,
+    done: searchParams.get("done") || undefined,
   };
   const rows = filterPackageRows(listPackageRows(), sp);
   const tuition = getTuitionStatusForClasses(rows.map((r) => r.cls));

@@ -1,38 +1,12 @@
 "use client";
 
-import { openZaloApp } from "@/lib/open-app";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatClassSchedule, type ClassRow } from "@/lib/types";
 import { IconSearch } from "@/components/icons";
 import { EmptyState, field } from "@/components/ui";
 import { IconClasses } from "@/components/icons";
-import { normalizeFacebookUrl } from "@/lib/format";
-
-/** Chỉ nhận link http(s) — link nhập tay có thể là chữ bất kỳ. */
-function httpUrl(url: string | null | undefined): string | null {
-  const v = url?.trim();
-  return v && /^https?:\/\//i.test(v) ? v : null;
-}
-
-/** Nút mở nhóm / Facebook khách ở tab mới; chưa có link thì hiện mờ để biết còn thiếu. */
-function OpenLink({ href, label, title, tone }: { href: string | null; label: string; title: string; tone: "sky" | "wood" }) {
-  const cls =
-    tone === "sky"
-      ? "bg-sky-50 text-sky-700 ring-sky-200 hover:bg-sky-100"
-      : "bg-wood-50 text-wood-700 ring-wood-200 hover:bg-wood-100";
-  if (!href)
-    return (
-      <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink-400 opacity-50 ring-1 ring-ivory-200" title={`${title} — chưa có link`}>
-        {label}
-      </span>
-    );
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" title={title} onClick={(e) => openZaloApp(e, href)} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>
-      {label}
-    </a>
-  );
-}
+import { GroupLinkChips } from "@/components/group-link-chips";
 
 /**
  * Danh sách lớp của một giáo viên kèm ô tìm nhanh. Giáo viên dạy vài chục lớp
@@ -97,13 +71,7 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
                 )}
                 {c.schedule_fixed_at && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
               </Link>
-              <OpenLink href={httpUrl(c.messenger_url)} label="💬 Nhóm" title="Mở nhóm Facebook/Zalo của lớp" tone="sky" />
-              <OpenLink
-                href={c.facebook_url ? httpUrl(normalizeFacebookUrl(c.facebook_url)) : null}
-                label="👤 Khách"
-                title="Mở Facebook cá nhân của khách"
-                tone="wood"
-              />
+              <GroupLinkChips groupUrl={c.messenger_url} facebookUrl={c.facebook_url} />
               <span className="text-ink-500 tabular shrink-0">{formatClassSchedule(c)}</span>
             </li>
           ))}

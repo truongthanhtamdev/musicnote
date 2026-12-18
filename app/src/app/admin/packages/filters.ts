@@ -15,6 +15,8 @@ export type PackageSP = {
   remaining?: string;
   /** "1" = chỉ học viên đã học vượt số tiết của gói (cần thu thêm / gia hạn). */
   over?: string;
+  /** "1" = xem các lớp đã tick DONE (mặc định ẩn đi). */
+  done?: string;
   page?: string;
 };
 
@@ -38,7 +40,9 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
 
   return rows
     .filter(({ cls, progress }) => {
-      if (wantsNoPackage ? progress !== null : progress === null) return false;
+      // Tick DONE xong thì ẩn khỏi danh sách; bấm "Đã DONE" mới xem lại.
+      if (sp.done ? cls.stage !== "done" : cls.stage === "done") return false;
+      if (!sp.done && (wantsNoPackage ? progress !== null : progress === null)) return false;
       if (
         q &&
         !cls.student_name.toLowerCase().includes(q) &&

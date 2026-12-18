@@ -4,6 +4,7 @@ import { listTeachers } from "@/lib/queries";
 import { filterPackageRows, listPackageRows, type PackageSP } from "./filters";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import DoneCheckbox from "./done-checkbox";
+import { GroupLinkChips } from "@/components/group-link-chips";
 import ClassStatusBadge from "../classes/status-badge";
 import { PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, formatClassSchedule, MANAGE_ROLES } from "@/lib/types";
 import { IconDownload, IconPackage, IconSearch, SubjectIcon } from "@/components/icons";
@@ -67,15 +68,17 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const teachers = listTeachers(true);
 
   const everything = listPackageRows();
-  const all = everything.filter((r) => r.progress !== null);
-  const noPackageCount = everything.length - all.length;
+  // Lớp đã tick DONE thì thôi theo dõi — không tính vào các ô số liệu.
+  const doneCount = everything.filter((r) => r.cls.stage === "done").length;
+  const all = everything.filter((r) => r.progress !== null && r.cls.stage !== "done");
+  const noPackageCount = everything.filter((r) => r.progress === null && r.cls.stage !== "done").length;
   const filtered = filterPackageRows(everything, sp);
 
   const page = Math.max(1, Number(sp.page || 1));
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over);
+  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over || sp.done);
   const overCount = all.filter((r) => r.progress!.used > r.progress!.total).length;
   const exportQuery = new URLSearchParams(
     Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]
@@ -206,6 +209,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
             >
               Chưa có gói ({noPackageCount})
             </Chip>
+            <Chip href={urlWith(sp, "done", sp.done ? null : "1")} active={!!sp.done}>
+              ✓ Đã DONE ({doneCount})
+            </Chip>
             {hasFilter && (
               <Link href="/admin/packages" className={`${btn.ghost} text-coral-600`}>
                 Xoá lọc
@@ -289,6 +295,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                           </p>
                         </div>
                       </Link>
+                      <div className="mt-1.5 ml-[42px] flex gap-1.5">
+                        <GroupLinkChips groupUrl={cls.messenger_url} facebookUrl={cls.facebook_url} />
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-ink-700">
                       <span className="flex items-center gap-1.5">
