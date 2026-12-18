@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { awardMissingForClassAction, setClassCoordinatorAction } from "@/actions/classes";
 import type { CustomerBonusStatus } from "@/lib/bonus";
-import { formatVND } from "@/lib/format";
+import { formatVND, vnDate } from "@/lib/format";
 
 /**
  * Ô gán giáo vụ phụ trách cho lớp có sẵn. Chọn xong lưu luôn.
@@ -75,7 +75,7 @@ export default function CoordinatorWidget({
         ) : (
           status.trials.map((t) => (
             <p key={t.attendanceId} className={t.holder ? "text-ink-700" : "text-amber-700"}>
-              Học thử {t.date}:{" "}
+              Học thử {vnDate(t.date)}:{" "}
               {t.holder ? `${formatVND(t.amount ?? 0)} → ${t.holder}` : "chưa ghi thưởng"}
             </p>
           ))

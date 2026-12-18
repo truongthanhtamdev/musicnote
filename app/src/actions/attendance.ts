@@ -4,7 +4,7 @@ import crypto from "crypto";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { nowHHMM, todayISO } from "@/lib/format";
+import { inNightGrace, nowHHMM, todayISO } from "@/lib/format";
 import { assertRole } from "@/lib/guard";
 import {
   baselineForStatedNumber,
@@ -130,9 +130,9 @@ export async function markAttendanceAction(
   }
 
   const owned = db
-    .prepare("SELECT trial_pending, package_id FROM classes WHERE id = ? AND teacher_id = ?")
+    .prepare("SELECT trial_pending, package_id, start_time, duration_minutes FROM classes WHERE id = ? AND teacher_id = ?")
     .get(classId, session.userId) as
-    | { trial_pending: number; package_id: number | null }
+    | { trial_pending: number; package_id: number | null; start_time: string; duration_minutes: number }
     | undefined;
   if (!owned) {
     return { error: "Bạn không phụ trách lớp này" };
@@ -198,8 +198,10 @@ export async function markAttendanceAction(
     }
     // Điểm danh sau ngày học là "điểm danh bù": ghi lại để bảng lương áp quy
     // định số lần được tha. Chỉ đánh dấu lúc tạo mới — sửa lại bản ghi cũ sau
-    // này không biến nó thành buổi bù.
-    const lateCheckin = sessionDate < todayISO() ? 1 : 0;
+    // này không biến nó thành buổi bù. Lớp khuya (kết thúc từ 22h) được
+    // điểm danh tới 12h trưa hôm sau mà không tính là bù.
+    const lateCheckin =
+      sessionDate < todayISO() && !inNightGrace(sessionDate, owned.start_time, owned.duration_minutes) ? 1 : 0;
     db.prepare(
       `INSERT INTO attendance (class_id, teacher_id, session_date, status, check_in_time, check_out_time, fb_checkin_confirmed, lesson_content, is_trial, note, rescheduled_to_date, rescheduled_to_time, counts_as_used, late_checkin, rating_token)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

@@ -16,6 +16,8 @@ export interface MissedRow {
   dayLabel: string;
   timeRange: string;
   daysLate: number;
+  /** Lớp khuya còn trong giờ cho phép (trước 12h trưa hôm sau) — chưa phải điểm danh bù. */
+  nightGrace?: boolean;
   /** Buổi thứ mấy điền sẵn cho form điểm danh bù. */
   sessionNumber?: number;
   /** Nhóm Messenger của lớp — gửi bản sao điểm danh. */
@@ -71,7 +73,7 @@ export default function MissedCheckinPanel({
   return (
     <Card padded={false} className="border-2 border-coral-300">
       <CardHeader
-        title="Buổi chưa điểm danh — cần điểm danh bù"
+        title={rows.every((r) => r.nightGrace) ? "Buổi chưa điểm danh" : "Buổi chưa điểm danh — cần điểm danh bù"}
         count={rows.length}
         icon={<IconAlert className="w-5 h-5" />}
         tone="warning"
@@ -92,15 +94,19 @@ export default function MissedCheckinPanel({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 ml-auto">
-              <StatusChip tone="coral" icon={<IconAlert className="w-3.5 h-3.5" />}>
-                {lateLabel(r.daysLate)}
-              </StatusChip>
+              {r.nightGrace ? (
+                <StatusChip tone="mint">Lớp khuya · điểm danh trước 12h trưa, không tính bù</StatusChip>
+              ) : (
+                <StatusChip tone="coral" icon={<IconAlert className="w-3.5 h-3.5" />}>
+                  {lateLabel(r.daysLate)}
+                </StatusChip>
+              )}
               <button
                 type="button"
                 onClick={() => setOpenIndex(i)}
                 className="inline-flex items-center justify-center rounded-xl bg-coral-600 hover:bg-coral-700 text-white font-semibold px-4 py-2 text-sm transition"
               >
-                Điểm danh bù
+                {r.nightGrace ? "Điểm danh" : "Điểm danh bù"}
               </button>
               <button
                 type="button"
@@ -131,7 +137,8 @@ export default function MissedCheckinPanel({
         Điểm danh và ghi nội dung bài học ngay trong buổi là việc bắt buộc — phụ huynh đọc phần
         nội dung này trong trang học viên. Theo quy định, mỗi tháng được quên điểm danh tối đa{" "}
         <span className="font-semibold text-ink-900">{quota} tiết</span> và phải điểm danh bù{" "}
-        <span className="font-semibold text-ink-900">trong 48 giờ</span> sau ngày học. Bù quá 48h, hoặc từ tiết thứ{" "}
+        <span className="font-semibold text-ink-900">trong 48 giờ</span> sau ngày học. Lớp khuya (kết thúc từ 22h) được điểm danh tới{" "}
+        <span className="font-semibold text-ink-900">12h trưa hôm sau</span> mà không tính là bù. Bù quá 48h, hoặc từ tiết thứ{" "}
         {quota + 1} trong tháng, buổi đó <span className="font-semibold text-ink-900">không được tính công</span>.
       </p>
 

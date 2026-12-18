@@ -1,5 +1,5 @@
 import { courseByClass, listMissedCheckins, nextSessionNumbers } from "@/lib/queries";
-import { formatTimeRange } from "@/lib/format";
+import { formatTimeRange, inNightGrace } from "@/lib/format";
 import { DAY_LABELS } from "@/lib/types";
 import type { MissedRow } from "./missed-checkin-panel";
 
@@ -21,6 +21,7 @@ export function missedRowsForTeacher(teacherId: number): MissedRow[] {
       dayLabel: `${DAY_LABELS[new Date(`${m.date}T00:00:00`).getDay()]} ${day}/${month}`,
       timeRange: formatTimeRange(m.cls.start_time, m.cls.duration_minutes),
       daysLate: m.daysLate,
+      nightGrace: inNightGrace(m.date, m.cls.start_time, m.cls.duration_minutes),
       sessionNumber: nextNumbers.get(m.cls.id),
       messengerUrl: m.cls.messenger_url ?? null,
       course: courses.get(m.cls.id),

@@ -75,6 +75,37 @@ export function formatTimeRange(startTime: string, durationMinutes: number): str
   return `${startTime} - ${endStr}`;
 }
 
+/** "2026-12-18" → "18/12/2026" (ngày/tháng/năm). */
+export function vnDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+/**
+ * Lớp khuya (kết thúc từ 22h00 trở đi, vd 23:00–24:00): học xong đã quá nửa
+ * đêm hoặc sát nửa đêm, nên được điểm danh tới 12h trưa hôm sau mà KHÔNG tính
+ * là điểm danh bù.
+ */
+export const NIGHT_CLASS_END_MINUTES = 22 * 60;
+export const NIGHT_GRACE_UNTIL = "12:00";
+
+export function isNightClass(startTime: string | null | undefined, durationMinutes: number): boolean {
+  return !!startTime && /^\d{1,2}:\d{2}$/.test(startTime) && endMinutesOfDay(startTime, durationMinutes) >= NIGHT_CLASS_END_MINUTES;
+}
+
+/** Buổi `sessionDate` của lớp khuya còn trong giờ cho phép điểm danh (trước 12h trưa hôm sau). */
+export function inNightGrace(
+  sessionDate: string,
+  startTime: string | null | undefined,
+  durationMinutes: number,
+  at: Date = now()
+): boolean {
+  if (!isNightClass(startTime, durationMinutes)) return false;
+  const limit = new Date(`${sessionDate}T${NIGHT_GRACE_UNTIL}:00`);
+  limit.setDate(limit.getDate() + 1);
+  return at < limit;
+}
+
 export function todayISO(): string {
   return toISODate(now());
 }

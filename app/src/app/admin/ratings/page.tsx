@@ -7,7 +7,7 @@ import {
   ratingSummary,
   ratingsByTeacher,
 } from "@/lib/queries";
-import { firstDayOfMonth, lastDayOfMonth } from "@/lib/format";
+import { firstDayOfMonth, lastDayOfMonth, vnDate } from "@/lib/format";
 import { IconAlert, IconChat, IconFilter, IconUsers } from "@/components/icons";
 import {
   Banner,
@@ -220,7 +220,7 @@ export default async function RatingsPage({
                   <Stars n={r.stars} />
                   <span className="font-medium text-ink-900">{r.student_name}</span>
                   <span className="text-sm text-ink-500 tabular">
-                    {r.subject} · {r.session_date} · GV {r.teacher_name || "—"}
+                    {r.subject} · {vnDate(r.session_date)} · GV {r.teacher_name || "—"}
                   </span>
                 </div>
                 {r.comment && <p className="text-sm text-ink-700 mt-1.5">{r.comment}</p>}

@@ -42,7 +42,7 @@ import PackageWidget from "./package-widget";
 import TeacherRatePicker from "./teacher-rate-picker";
 import MergeWidget from "./merge-widget";
 import RestoreButton from "./restore-button";
-import { localFromSqlUtc } from "@/lib/format";
+import { localFromSqlUtc, vnDate } from "@/lib/format";
 import { customerClassIds } from "@/lib/bonus";
 import { wheelBonusForPhone } from "@/lib/wheel-state";
 import { contactEmailOf } from "@/lib/mail";
@@ -348,7 +348,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
               {history.map((a) => (
                 <tr key={a.id} className="hover:bg-ivory-50">
                   <td className="px-4 py-3 tabular text-ink-700 whitespace-nowrap">
-                    {a.session_date}
+                    {vnDate(a.session_date)}
                   </td>
                   {poolIds.length > 1 && (
                     <td className="px-4 py-3 whitespace-nowrap text-xs">

@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/guard";
 import { db } from "@/lib/db";
 import { MANAGE_ROLES } from "@/lib/types";
-import { firstDayOfMonth, formatVND, lastDayOfMonth } from "@/lib/format";
+import { firstDayOfMonth, formatVND, lastDayOfMonth, vnDate } from "@/lib/format";
 import { MonthNav } from "@/components/month-nav";
 import {
   getBonusRates,
@@ -257,7 +257,7 @@ export default async function BonusPage({
                   <span className="font-medium text-ink-900">
                     {u.student_name}
                   </span>
-                  <span className="text-ink-500 tabular">{u.session_date}</span>
+                  <span className="text-ink-500 tabular">{vnDate(u.session_date)}</span>
                   {u.coordinator_id ? (
                     <span className="text-mint-700">
                       → sẽ ghi cho {u.coordinator_name} khi bấm nút dưới
