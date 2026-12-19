@@ -9,12 +9,15 @@ export default function MarkPaidButton({
   name,
   paid = true,
   className,
+  label,
 }: {
   classId: number;
   name: string;
   /** false = nút "Bỏ đánh dấu". */
   paid?: boolean;
   className?: string;
+  /** Chữ trên nút thay cho mặc định. */
+  label?: string;
 }) {
   const [pending, startTransition] = useTransition();
   return (
@@ -36,7 +39,7 @@ export default function MarkPaidButton({
         "rounded-lg border border-mint-300 bg-mint-50 px-2.5 py-1 text-xs font-semibold text-mint-700 hover:bg-mint-100 disabled:opacity-60"
       }
     >
-      {pending ? "Đang lưu..." : paid ? "✓ Đã đóng tiền" : "Bỏ đánh dấu"}
+      {pending ? "Đang lưu..." : label ?? (paid ? "✓ Đã đóng tiền" : "Bỏ đánh dấu")}
     </button>
   );
 }

@@ -1,6 +1,8 @@
 import { excelSerialToISO } from "./xlsx";
 import { foldVietnamese } from "./format";
 import { CLASS_STAGES, DAY_LABELS, type ClassStage } from "./types";
+import { subjectFromCode } from "./class-code-rules";
+export { subjectFromCode };
 
 /**
  * Đọc bảng Excel "QUANLY_HV_GIAOVIEN" của trung tâm thành dữ liệu hệ thống.
@@ -78,12 +80,6 @@ const STAGE_BY_LABEL = new Map(
 export function parseStage(value: string): ClassStage | null {
   const key = normalizeName(value).replace(/\s+/g, " ");
   return STAGE_BY_LABEL.get(key) ?? null;
-}
-
-/** Mã lớp cho biết bộ môn: G=Guitar, P=Piano, V=Violin, T=Thanh nhạc. */
-export function subjectFromCode(code: string): string | null {
-  const map: Record<string, string> = { G: "Guitar", P: "Piano", V: "Violin", T: "Thanh nhạc" };
-  return map[code.trim().charAt(0).toUpperCase()] ?? null;
 }
 
 export interface ParsedSlot {

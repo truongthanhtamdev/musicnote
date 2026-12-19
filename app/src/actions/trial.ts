@@ -23,6 +23,7 @@ import {
 } from "@/lib/types";
 import { DEFAULT_TRIAL_SESSIONS, readPrize, signRequest, WHEEL_COOKIE, WHEEL_REQUEST_COOKIE, wheelCookieOptions } from "@/lib/wheel";
 import type { FormState } from "./teachers";
+import { nextClassCode } from "@/lib/class-code";
 
 export interface TrialFormState extends FormState {
   /** Tài khoản vừa tạo cho khách — chỉ trả về đúng lần gửi này. */
@@ -218,6 +219,8 @@ export async function requestExtraTrialAction(
 export interface BookTrialState {
   error?: string;
   success?: boolean;
+  /** Mã lớp vừa tạo (VD G2612005) — khách đăng nhập được bằng mã này. */
+  code?: string;
 }
 
 /**
@@ -297,25 +300,30 @@ export async function bookTrialAction(
     `Đặt hẹn bởi ${coordinatorName}`,
   ].filter(Boolean);
 
-  db.transaction(() => {
+  const classSubject = subject || req.subject;
+  const code = db.transaction(() => {
+    // Mã lớp tạo ngay lúc đặt hẹn học thử, theo quy tắc môn (lib/class-code-rules.ts).
+    const newCode = nextClassCode(classSubject);
     db.prepare(
       `INSERT INTO classes (student_name, student_phone, student_user_id, subject, language, source,
          schedule_type, day_of_week, start_time, duration_minutes, teacher_id, notes, coordinator_id,
-         status, stage, trial_pending, start_date)
-       VALUES (?, ?, ?, ?, ?, 'center', 'fixed', ?, ?, 60, NULL, ?, ?, 'active', 'trial', 1, ?)`
+         status, stage, trial_pending, start_date, code)
+       VALUES (?, ?, ?, ?, ?, 'center', 'fixed', ?, ?, 60, NULL, ?, ?, 'active', 'trial', 1, ?, ?)`
     ).run(
       req.name,
       req.phone,
       studentUser?.id ?? null,
-      subject || req.subject,
+      classSubject,
       req.language,
       dayOfWeek,
       startTime,
       noteParts.join(" · "),
       coordinatorId,
-      startDate
+      startDate,
+      newCode
     );
     db.prepare("UPDATE trial_requests SET status = 'done' WHERE id = ?").run(requestId);
+    return newCode;
   })();
 
   // Báo lịch học thử qua email: email khách điền lúc đăng ký, không có thì
@@ -341,10 +349,10 @@ export async function bookTrialAction(
   logAudit(
     session,
     "lop_hoc",
-    `Đặt hẹn học thử ${req.name}: ${DAY_LABELS[dayOfWeek]}${startDate ? ` ${startDate}` : ""} ${startTime}, ${subject || req.subject}`
+    `Đặt hẹn học thử ${req.name}: ${DAY_LABELS[dayOfWeek]}${startDate ? ` ${startDate}` : ""} ${startTime}, ${subject || req.subject} — mã lớp ${code}`
   );
   revalidatePath("/admin/trial-requests");
   revalidatePath("/admin/assign");
   revalidatePath("/admin");
-  return { success: true };
+  return { success: true, code };
 }

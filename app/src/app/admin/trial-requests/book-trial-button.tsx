@@ -65,6 +65,14 @@ export default function BookTrialButton({
             {state.success ? (
               <div className="text-center py-4">
                 <p className="text-lg font-bold text-ink-900">Đã đặt hẹn học thử</p>
+                {state.code && (
+                  <p className="mt-3">
+                    <span className="block text-xs text-ink-500">Mã lớp</span>
+                    <span className="inline-block mt-1 rounded-xl bg-navy-50 px-4 py-2 text-2xl font-bold tracking-wider text-navy-800 tabular">
+                      {state.code}
+                    </span>
+                  </p>
+                )}
                 <p className="text-sm text-ink-600 mt-2">
                   Buổi hẹn của {customerName} đã chuyển sang Quản lý để giao giáo viên. Khi buổi học
                   thử diễn ra, thưởng học thử tự ghi cho người đặt hẹn.

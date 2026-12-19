@@ -684,9 +684,11 @@ export async function saveClassPackageAction(
   // Buổi tặng cũng là buổi được học, nên mốc "đã học" tính trên tổng.
   const totalAvailable = totalSessions + bonusSessions;
   const used = usedRaw === "" ? 0 : Number(usedRaw);
-  if (!Number.isInteger(used) || used < 0 || used > totalAvailable) {
-    return { error: `Số buổi đã học phải từ 0 đến ${totalAvailable}` };
+  // Được nhập số đã học LỚN HƠN gói: khách học trước, đóng tiền sau (học vượt).
+  if (!Number.isInteger(used) || used < 0 || used > 2000) {
+    return { error: "Số buổi đã học không hợp lệ" };
   }
+  const over = used - totalAvailable;
   if (amount < 0 || Number.isNaN(amount)) return { error: "Số tiền không hợp lệ" };
   if (amount > 0) {
     if (!MANAGE_ROLES.includes(session.role)) return { error: "Chỉ Quản lý trở lên mới ghi nhận được học phí" };
@@ -738,8 +740,17 @@ export async function saveClassPackageAction(
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
   revalidatePath("/admin/finance");
+  revalidatePath("/admin/packages");
   revalidatePath("/teacher");
-  return { success: true };
+  return {
+    success: true,
+    notice:
+      over > 0
+        ? `Khách đã học vượt ${over} tiết so với gói ${totalAvailable} tiết${
+            amount > 0 ? "" : " và chưa ghi học phí"
+          } — cần thu tiền / gia hạn thêm buổi. Khách hiện trong bộ lọc "Học vượt" ở trang Học viên & gói học.`
+        : undefined,
+  };
 }
 
 export async function setPackageAction(classId: number, totalSessions: number | null) {

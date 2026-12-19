@@ -93,13 +93,19 @@ export default function PackageWidget({
         <div className="mb-4">
           <div className="flex items-baseline justify-between mb-1 gap-2">
             <UsedSessionsEditor progress={progress} size="sm" />
-            <span
-              className={`text-xs font-medium shrink-0 ${
-                progress.remaining <= 3 ? "text-amber-600" : "text-ink-400"
-              }`}
-            >
-              Còn {progress.remaining} tiết
-            </span>
+            {progress.used > progress.total ? (
+              <span className="rounded-lg bg-coral-50 border border-coral-200 px-2 py-0.5 text-xs font-bold text-coral-700 shrink-0">
+                Học vượt {progress.used - progress.total} tiết
+              </span>
+            ) : (
+              <span
+                className={`text-xs font-medium shrink-0 ${
+                  progress.remaining <= 3 ? "text-amber-600" : "text-ink-400"
+                }`}
+              >
+                Còn {progress.remaining} tiết
+              </span>
+            )}
           </div>
           {progress.queued > 0 && (
             <p className="mb-1 text-xs font-semibold text-mint-700">
@@ -109,7 +115,7 @@ export default function PackageWidget({
           <div className="h-2 rounded-full bg-ivory-200 overflow-hidden">
             <div
               className={`h-full rounded-full ${
-                progress.remaining <= 3 ? "bg-amber-500" : "bg-wood-500"
+                progress.used > progress.total ? "bg-coral-500" : progress.remaining <= 3 ? "bg-amber-500" : "bg-wood-500"
               }`}
               style={{ width: `${Math.min(100, (progress.used / progress.total) * 100)}%` }}
             />
@@ -140,7 +146,7 @@ export default function PackageWidget({
         // Đánh dấu "đã đóng tiền" là việc của người thu tiền (Quản lý trở lên).
         canRecordPayment && tuition?.needsFollowUp && (
           <div className="mb-2">
-            <MarkPaidButton classId={classId} name="Khách này" />
+            <MarkPaidButton classId={classId} name="Khách này" label="Bấm nếu khách đã đóng tiền (thu ngoài hệ thống)" />
           </div>
         )
       )}
@@ -304,9 +310,19 @@ export default function PackageWidget({
           </>
         )}
 
+        {Number(used) > (Number(total) || 0) + (Number(bonus) || 0) && Number(total) > 0 && (
+          <p className="text-sm rounded-lg bg-coral-50 border border-coral-200 px-3 py-2 text-coral-700">
+            Đã học {used} tiết, gói chỉ {(Number(total) || 0) + (Number(bonus) || 0)} tiết →{" "}
+            <b>học vượt {Number(used) - (Number(total) || 0) - (Number(bonus) || 0)} tiết</b>. Vẫn lưu được; khách sẽ
+            hiện ở bộ lọc &quot;Học vượt&quot; để thu tiền / gia hạn.
+          </p>
+        )}
         {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
         {state.success && (
           <p className="text-sm text-mint-600">Đã lưu gói học{canRecordPayment ? " và học phí" : ""}.</p>
+        )}
+        {state.success && state.notice && (
+          <p className="text-sm font-semibold text-coral-700">⚠ {state.notice}</p>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
