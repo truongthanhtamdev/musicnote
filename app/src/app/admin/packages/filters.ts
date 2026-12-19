@@ -17,6 +17,8 @@ export type PackageSP = {
   over?: string;
   /** "1" = xem các lớp đã tick DONE (mặc định ẩn đi). */
   done?: string;
+  /** Lọc theo trạng thái học (Đang học, chưa đóng HP…). */
+  stage?: string;
   page?: string;
 };
 
@@ -42,7 +44,7 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
     .filter(({ cls, progress }) => {
       // Tick DONE xong thì ẩn khỏi danh sách; bấm "Đã DONE" mới xem lại.
       if (sp.done ? cls.stage !== "done" : cls.stage === "done") return false;
-      if (!sp.done && (wantsNoPackage ? progress !== null : progress === null)) return false;
+      if (!sp.done && !sp.stage && (wantsNoPackage ? progress !== null : progress === null)) return false;
       if (
         q &&
         !cls.student_name.toLowerCase().includes(q) &&
@@ -50,6 +52,7 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
       ) {
         return false;
       }
+      if (sp.stage && cls.stage !== sp.stage) return false;
       if (sp.subject && cls.subject !== sp.subject) return false;
       if (sp.teacherId && String(cls.teacher_id ?? "") !== sp.teacherId) return false;
       if (!progress) return true;

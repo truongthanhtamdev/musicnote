@@ -6,7 +6,7 @@ import { AutoSubmitSelect } from "./auto-submit-select";
 import DoneCheckbox from "./done-checkbox";
 import { GroupLinkChips } from "@/components/group-link-chips";
 import ClassStatusBadge from "../classes/status-badge";
-import { PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, childName, formatClassSchedule, MANAGE_ROLES, parentName } from "@/lib/types";
+import { CLASS_STAGES, PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, childName, formatClassSchedule, MANAGE_ROLES, parentName } from "@/lib/types";
 import { IconDownload, IconPackage, IconSearch, SubjectIcon } from "@/components/icons";
 import {
   Avatar,
@@ -14,7 +14,6 @@ import {
   EmptyState,
   MetricCard,
   PageHeader,
-  ProgressBar,
   StatusChip,
   TableShell,
   Th,
@@ -70,6 +69,8 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const everything = listPackageRows();
   // Lớp đã tick DONE thì thôi theo dõi — không tính vào các ô số liệu.
   const doneCount = everything.filter((r) => r.cls.stage === "done").length;
+  const stageCounts = new Map<string, number>();
+  for (const r of everything) stageCounts.set(r.cls.stage, (stageCounts.get(r.cls.stage) ?? 0) + 1);
   const all = everything.filter((r) => r.progress !== null && r.cls.stage !== "done");
   const noPackageCount = everything.filter((r) => r.progress === null && r.cls.stage !== "done").length;
   const filtered = filterPackageRows(everything, sp);
@@ -78,7 +79,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over || sp.done);
+  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over || sp.done || sp.stage);
   const overCount = all.filter((r) => r.progress!.used > r.progress!.total).length;
   const exportQuery = new URLSearchParams(
     Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]
@@ -174,6 +175,19 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                 </option>
               ))}
             </AutoSubmitSelect>
+            <AutoSubmitSelect
+              name="stage"
+              defaultValue={sp.stage || ""}
+              className={`${field} w-auto`}
+              aria-label="Lọc theo trạng thái học"
+            >
+              <option value="">Tất cả trạng thái</option>
+              {CLASS_STAGES.filter((st) => st.value !== "done").map((st) => (
+                <option key={st.value} value={st.value}>
+                  {st.label} ({stageCounts.get(st.value) ?? 0})
+                </option>
+              ))}
+            </AutoSubmitSelect>
             <button type="submit" className={btn.primary}>
               Tìm
             </button>
@@ -257,7 +271,6 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                   <br />
                   học vượt
                 </Th>
-                <Th>Tiến độ</Th>
                 <Th>Trạng thái</Th>
                 <Th className="text-center">DONE</Th>
               </tr>
@@ -339,18 +352,6 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                       title={over > 0 ? `Đã học vượt ${over} tiết so với gói — cần thu thêm học phí / gia hạn` : undefined}
                     >
                       {progress ? over : "–"}
-                    </td>
-                    <td className="px-3 py-3 min-w-[110px]">
-                      {progress ? (
-                        <ProgressBar
-                          value={progress.used}
-                          max={progress.total}
-                          tone={tone}
-                          showPercent
-                        />
-                      ) : (
-                        <span className="text-xs text-ink-400">Chưa đăng ký gói</span>
-                      )}
                     </td>
                     <td className="px-3 py-3">
                       {/* Trạng thái theo bảng màu trung tâm (Đang học, chưa đóng HP…). */}

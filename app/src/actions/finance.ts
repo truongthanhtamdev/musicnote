@@ -12,6 +12,7 @@ import { canAccessPayment, saveBillPhoto } from "@/lib/bills";
 import { getClass, listSiblingClasses } from "@/lib/queries";
 import { todayISO } from "@/lib/format";
 import type { FormState } from "./teachers";
+import { autoStage } from "@/lib/class-stage";
 
 export interface PaymentState extends FormState {
   /** Tài khoản vừa tạo kèm lúc thu tiền — mật khẩu chỉ trả về đúng lần này. */
@@ -74,6 +75,7 @@ export async function recordPaymentAction(
   // Ghi thưởng chốt lớp cho giáo vụ phụ trách. Neo theo gói nên khách đóng
   // làm nhiều đợt, hay học nhiều buổi trong tuần, cũng chỉ thưởng một lần.
   awardConversionBonus(Number(inserted.lastInsertRowid));
+  if (classId) autoStage(classId);
 
   const payer = classId
     ? (db.prepare("SELECT student_name FROM classes WHERE id = ?").get(classId) as { student_name: string } | undefined)
@@ -162,10 +164,11 @@ export async function updatePaymentAction(_prev: FormState, formData: FormData):
 
 export async function deletePaymentAction(id: number) {
   const session = await assertRole(["admin"]);
-  const row = db.prepare("SELECT amount, paid_at FROM payments WHERE id = ?").get(id) as
-    | { amount: number; paid_at: string }
+  const row = db.prepare("SELECT amount, paid_at, class_id FROM payments WHERE id = ?").get(id) as
+    | { amount: number; paid_at: string; class_id: number | null }
     | undefined;
   db.prepare("DELETE FROM payments WHERE id = ?").run(id);
+  if (row?.class_id) autoStage(row.class_id);
   if (row) {
     logAudit(session, "hoc_phi", `Xoá khoản thu ${formatVND(row.amount)} ngày ${row.paid_at}`);
   }
