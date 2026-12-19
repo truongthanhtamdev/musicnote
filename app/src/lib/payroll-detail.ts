@@ -30,6 +30,7 @@ interface Row {
   guardian_name: string | null;
   student_user_id: number | null;
   subject: string;
+  messenger_url: string | null;
   /** Thời lượng lớp (phút) — lương buổi theo bảng 60/45/30 phút. */
   minutes: number;
   /** Mức lương GV chốt riêng cho lớp (60 phút), nếu có. */
@@ -88,12 +89,26 @@ function sheetName(name: string, used: Set<string>): string {
   return n;
 }
 
+/** Cột ngày đầu tiên (A STT · B Phụ huynh · C Học viên · D Nhóm học · E Môn). */
+const D0 = 6;
+
+function httpUrl(raw: string | null | undefined): string {
+  const v = (raw || "").trim();
+  return /^https?:\/\//i.test(v) ? v : "";
+}
+
+function groupLabel(url: string): string {
+  if (/zalo\.me/i.test(url)) return "Nhóm Zalo";
+  if (/m\.me|messenger\.com|facebook\.com/i.test(url)) return "Nhóm Messenger";
+  return "Mở nhóm";
+}
+
 export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?: number): Promise<Buffer> {
   const rows = db
     .prepare(
       `SELECT a.id, a.class_id, a.teacher_id, a.session_date, a.status, a.is_trial, a.counts_as_used, a.late_checkin,
               a.fb_checkin_confirmed, a.created_at, a.rescheduled_to_date,
-              c.student_name, c.guardian_name, c.student_user_id, c.subject, COALESCE(c.duration_minutes, 60) AS minutes, c.teacher_rate60 AS class_rate
+              c.student_name, c.guardian_name, c.student_user_id, c.subject, c.messenger_url, COALESCE(c.duration_minutes, 60) AS minutes, c.teacher_rate60 AS class_rate
          FROM attendance a JOIN classes c ON c.id = a.class_id
         WHERE a.session_date >= ? AND a.session_date <= ?
         ORDER BY a.session_date, a.id`
@@ -164,7 +179,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
 
     const days = allDays.length <= 31 ? allDays : [...new Set(mine.map((r) => r.session_date))];
     const ws = wb.addWorksheet(sheetName(p.teacher_name, used), {
-      views: [{ state: "frozen", xSplit: 4, ySplit: 5 }],
+      views: [{ state: "frozen", xSplit: 5, ySplit: 5 }],
     });
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
     ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
@@ -181,6 +196,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       "STT",
       "Phụ huynh",
       "Học viên",
+      "Nhóm học",
       "Môn",
       ...days.map((d) => `${DAY_LABELS[new Date(`${d}T00:00:00`).getDay()]} ${dm(d)}`),
       "Buổi tính công",
@@ -198,12 +214,13 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     });
     header.height = 30;
 
-    const groups = new Map<string, { guardian: string; student: string; subject: string; rows: Row[] }>();
+    const groups = new Map<string, { guardian: string; student: string; subject: string; group: string; rows: Row[] }>();
     for (const r of mine) {
       const key = `${personKey(r)}|${r.subject}`;
       const gName = r.guardian_name && r.guardian_name.trim() !== r.student_name.trim() ? r.guardian_name : "";
-      const g = groups.get(key) ?? { guardian: gName, student: r.student_name, subject: r.subject, rows: [] };
+      const g = groups.get(key) ?? { guardian: gName, student: r.student_name, subject: r.subject, group: "", rows: [] };
       g.guardian ||= gName;
+      g.group ||= httpUrl(r.messenger_url);
       g.rows.push(r);
       groups.set(key, g);
     }
@@ -232,6 +249,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         i + 1,
         g.guardian,
         g.student,
+        g.group ? { text: groupLabel(g.group), hyperlink: g.group } : "–",
         g.subject,
         ...days.map((d) => (byDay.get(d) ?? []).map((r) => label(r, numbers.get(r.id))).join(" + ")),
         paid,
@@ -242,10 +260,13 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         money,
       ]);
       row.eachCell({ includeEmpty: true }, (c) => (c.border = thin));
+      const gc = row.getCell(4);
+      if (g.group) gc.font = { color: { argb: "FF1D4ED8" }, underline: true };
+      else gc.alignment = { horizontal: "center" };
       days.forEach((d, k) => {
         const list = byDay.get(d);
         if (!list) return;
-        const cell = row.getCell(5 + k);
+        const cell = row.getCell(D0 + k);
         cell.alignment = { horizontal: "center" };
         const vs = list.flatMap((r) => violations.get(r.id) ?? []);
         if (vs.length) {
@@ -259,21 +280,21 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         }
       });
       if (viol) {
-        const c = row.getCell(5 + days.length + 4);
+        const c = row.getCell(D0 + days.length + 4);
         c.font = { bold: true, color: { argb: "FFB42318" } };
       }
-      row.getCell(5 + days.length + 5).numFmt = "#,##0";
+      row.getCell(D0 + days.length + 5).numFmt = "#,##0";
     });
 
     const blanks = days.map(() => "");
     const totalRow = (label2: string, money: number | string, extra: (string | number)[] = ["", "", "", "", ""]) => {
-      const r = ws.addRow(["", label2, "", "", ...blanks, ...extra, money]);
+      const r = ws.addRow(["", label2, "", "", "", ...blanks, ...extra, money]);
       r.eachCell({ includeEmpty: true }, (c) => {
         c.fill = solid(FILL.total);
         c.font = { bold: true };
         c.border = thin;
       });
-      r.getCell(5 + days.length + 5).numFmt = "#,##0";
+      r.getCell(D0 + days.length + 5).numFmt = "#,##0";
     };
     totalRow("TỔNG", sumMoney, [sumPaid, sumTrial, "", "", sumViol || ""]);
     if (p.late_deduction) totalRow(`Trừ buổi bù không tính công (quá 48h / vượt hạn mức): ${p.unpaid_late_sessions} buổi`, -p.late_deduction);
@@ -283,9 +304,10 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.getColumn(1).width = 5;
     ws.getColumn(2).width = 24;
     ws.getColumn(3).width = 28;
-    ws.getColumn(4).width = 11;
-    days.forEach((_, k) => (ws.getColumn(5 + k).width = 9));
-    for (let k = 0; k < 6; k++) ws.getColumn(5 + days.length + k).width = k === 5 ? 14 : 10;
+    ws.getColumn(4).width = 14;
+    ws.getColumn(5).width = 11;
+    days.forEach((_, k) => (ws.getColumn(D0 + k).width = 9));
+    for (let k = 0; k < 6; k++) ws.getColumn(D0 + days.length + k).width = k === 5 ? 14 : 10;
 
     const s = summary.addRow([
       p.teacher_name,
