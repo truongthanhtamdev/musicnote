@@ -276,7 +276,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100">
-              {rows.map(({ cls, progress }) => {
+              {rows.map(({ cls, progress, slots }) => {
                 const tone = progress ? packageTone(progress.remaining) : "navy";
                 // Học quá số tiết của gói (chưa gia hạn) — cần thu thêm học phí.
                 const over = progress ? Math.max(0, progress.used - progress.total) : 0;
@@ -302,9 +302,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                           <p className="font-medium text-ink-900 group-hover:text-wood-700 truncate">
                             {parentName(cls)}
                           </p>
-                          <p className="text-xs text-ink-400 tabular truncate">
+                          <p className="text-xs text-ink-400 tabular">
                             {childName(cls) ? `HV: ${childName(cls)} · ` : ""}
-                            {formatClassSchedule(cls)}
+                            {slots.map((c) => formatClassSchedule(c)).join(" · ")}
                           </p>
                         </div>
                       </Link>

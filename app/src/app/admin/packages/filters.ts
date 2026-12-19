@@ -26,10 +26,28 @@ export interface PackageRow {
   cls: ClassWithSchedule;
   /** null khi lớp chưa đăng ký gói học nào. */
   progress: PackageProgress | null;
+  /** Mọi buổi trong tuần của khách (dùng chung gói) — gộp lại thành một dòng. */
+  slots: ClassWithSchedule[];
 }
 
 export function listPackageRows(): PackageRow[] {
-  return annotateSchedule(listClasses()).map((cls) => ({ cls, progress: getPackageProgress(cls) }));
+  // Một khách học nhiều buổi/tuần (đã gộp lớp, dùng chung gói) chỉ hiện một
+  // dòng — số tiết là của cả gói, không lặp lại mỗi buổi một dòng. Buổi đã
+  // "Ngừng" riêng có trạng thái khác nên vẫn tách dòng.
+  const rows: PackageRow[] = [];
+  const byPackage = new Map<string, PackageRow>();
+  for (const cls of annotateSchedule(listClasses())) {
+    const key = cls.package_id ? `${cls.package_id}|${cls.stage}` : null;
+    const existing = key ? byPackage.get(key) : undefined;
+    if (existing) {
+      existing.slots.push(cls);
+      continue;
+    }
+    const row: PackageRow = { cls, progress: getPackageProgress(cls), slots: [cls] };
+    if (key) byPackage.set(key, row);
+    rows.push(row);
+  }
+  return rows;
 }
 
 /**

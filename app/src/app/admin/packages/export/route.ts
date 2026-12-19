@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
   ];
 
   const lines = [header.join(",")];
-  for (const { cls, progress } of rows) {
+  for (const { cls, progress, slots } of rows) {
     const owed = tuition.get(cls.id);
     lines.push(
       [
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
         cell(cls.facebook_url),
         cell(cls.subject),
         cell(cls.teacher_name || "Chưa xếp GV"),
-        cell(formatClassSchedule(cls)),
+        cell(slots.map((c) => formatClassSchedule(c)).join(" · ")),
         progress ? progress.courseCount || 1 : "",
         progress ? progress.total : cell("Chưa có gói"),
         progress ? progress.used : "",
