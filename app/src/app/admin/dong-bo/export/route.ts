@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { classStage, DAY_LABELS, MANAGE_ROLES } from "@/lib/types";
 import { todayISO } from "@/lib/format";
-import { filterSyncRows, listSyncRows, sheetTime } from "../data";
+import { filterSyncRows, listSyncRows, scheduleText, sheetTime } from "../data";
 
 /**
  * Tải file Excel đúng mẫu QUANLY_HV_GIAOVIEN của trung tâm, lấy theo dữ liệu
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     "STT", "MÃ", "TÊN KHÁCH HÀNG", "TÊN HỌC SINH", "GV", "THỨ", "THỨ", "THỨ", "GIO HOC",
     "KHÓA 1", "KHÓA 2", "KHÓA 3", "KHÓA 4", "KHÓA 5", "KHÓA 6", "KHÓA 7", "KHÓA 8",
     "KHÓA ĐANG HỌC", "SỐ TIẾT ĐÃ HỌC KHÓA HIỆN TẠI", "TRANG THAI KHOA HOC", "NGÀY HỌC THỬ", "NGÀY BẮT ĐẦU",
-    "CÒN LẠI", "LINK NHÓM LỚP", "LINK FACEBOOK", "GV RÀ LÚC", "GV SỬA LỊCH",
+    "CÒN LẠI", "LINK NHÓM LỚP", "LINK FACEBOOK", "GV RÀ LÚC", "GV SỬA LỊCH", "LỊCH ĐẦY ĐỦ",
   ]);
   rows.forEach((r, i) => {
     const slots = r.slots.slice(0, 3);
@@ -54,6 +54,8 @@ export async function GET(req: NextRequest) {
       r.personal ?? "",
       r.checkedAt ? `${r.checkedAt.slice(8, 10)}/${r.checkedAt.slice(5, 7)} ${r.checkedAt.slice(11, 16)}` : "CHƯA RÀ",
       r.scheduleFixedAt ? "CÓ" : "",
+      // File gốc chỉ có 3 cột THỨ — khách học 4 buổi trở lên xem đủ lịch ở cột này.
+      scheduleText(r),
     ]);
   });
   ws.getRow(1).font = { name: "Times New Roman", bold: true };

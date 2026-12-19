@@ -28,7 +28,7 @@ export function CustomerActions({
   mainId: number;
   name: string;
   paused: boolean;
-  others: { mainId: number; label: string; dupe?: boolean }[];
+  others: { mainId: number; ids?: number[]; label: string; dupe?: boolean }[];
 }) {
   const [mode, setMode] = useState<"" | "merge">("");
   const [target, setTarget] = useState("");
@@ -51,6 +51,17 @@ export function CustomerActions({
     });
   const picked = others.find((o) => String(o.mainId) === target);
   const dupes = others.filter((o) => o.dupe);
+  // Khách học 3–4 buổi/tuần bị ghi thành 3–4 thẻ: gộp hết các thẻ đó vào thẻ này một lần.
+  const mergeAll = () => {
+    if (!confirm(`Gộp cả ${dupes.length + 1} thẻ thành 1 khách ${name}? Các buổi về chung 1 thẻ, dùng chung gói; điểm danh và học phí giữ nguyên.`)) return;
+    run(async () => {
+      for (const o of dupes) {
+        const res = await mergeClassIntoAction(o.mainId, mainId, o.ids ?? []);
+        if (res.error) return res;
+      }
+      return {};
+    });
+  };
   const merge = (o: { mainId: number; label: string }) => {
     if (confirm(`Gộp "${name}" vào khách "${o.label}"? Các buổi về chung 1 thẻ, dùng chung gói; điểm danh và học phí giữ nguyên.`))
       run(() => mergeClassIntoAction(mainId, o.mainId, ids));
@@ -58,6 +69,21 @@ export function CustomerActions({
 
   return (
     <div className="border-t border-navy-100 pt-2.5 space-y-2">
+      {dupes.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-100/70 px-2.5 py-2 text-xs text-amber-900">
+          <span className="min-w-0 flex-1">
+            🔗 Khách này đang bị ghi thành <b>{dupes.length + 1} thẻ</b> — học {dupes.length + 1} buổi/tuần thì gộp hết về 1 thẻ.
+          </span>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={mergeAll}
+            className="rounded-lg bg-navy-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+          >
+            {pending ? "Đang gộp..." : `Gộp cả ${dupes.length + 1} thẻ thành 1 khách`}
+          </button>
+        </div>
+      )}
       {dupes.map((o) => (
         <div
           key={o.mainId}

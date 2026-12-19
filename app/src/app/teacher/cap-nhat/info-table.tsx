@@ -40,7 +40,7 @@ const dmhm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16
 
 type Slot = { key: string; id: number | null; day: number; time: string };
 
-type Other = { mainId: number; label: string; dupe: boolean };
+type Other = { mainId: number; ids: number[]; label: string; dupe: boolean };
 
 /** Hai thẻ cùng môn, cùng mã HV hoặc cùng tên khách → nhiều khả năng là một khách bị ghi thành hai lớp. */
 function sameCustomer(a: InfoRow, b: InfoRow): boolean {
@@ -322,7 +322,7 @@ export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; del
   const othersOf = (r: InfoRow): Other[] =>
     rows
       .filter((o) => o.mainId !== r.mainId)
-      .map((o) => ({ mainId: o.mainId, label: labelOf(o), dupe: sameCustomer(r, o) }))
+      .map((o) => ({ mainId: o.mainId, ids: o.ids, label: labelOf(o), dupe: sameCustomer(r, o) }))
       .sort((a, b) => Number(b.dupe) - Number(a.dupe));
   const dupeIds = new Set(rows.filter((r) => rows.some((o) => o.mainId !== r.mainId && sameCustomer(r, o))).map((r) => r.mainId));
   const [filter, setFilter] = useState<Filter>("all");
