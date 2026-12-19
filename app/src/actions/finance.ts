@@ -85,7 +85,7 @@ export async function recordPaymentAction(
     `Thu học phí ${formatVND(amount)} ngày ${paidAt}${payer ? ` — ${payer}` : ""}${note ? ` (${note})` : ""}${packageNote}`
   );
   revalidatePath("/admin/finance");
-  revalidatePath("/admin/classes");
+  revalidatePath("/admin/classes", "layout");
   revalidatePath("/admin/thuong");
   revalidatePath("/admin/lop-cua-toi");
   revalidatePath("/admin/thi-dua");
@@ -156,7 +156,7 @@ export async function updatePaymentAction(_prev: FormState, formData: FormData):
 
   logAudit(session, "hoc_phi", `Sửa khoản thu #${id} thành ${formatVND(amount)} ngày ${paidAt}`);
   revalidatePath("/admin/finance");
-  revalidatePath("/admin/classes");
+  revalidatePath("/admin/classes", "layout");
   return { success: true };
 }
 
@@ -170,7 +170,7 @@ export async function deletePaymentAction(id: number) {
     logAudit(session, "hoc_phi", `Xoá khoản thu ${formatVND(row.amount)} ngày ${row.paid_at}`);
   }
   revalidatePath("/admin/finance");
-  revalidatePath("/admin/classes");
+  revalidatePath("/admin/classes", "layout");
 }
 
 export async function addExpenseAction(_prev: FormState, formData: FormData): Promise<FormState> {

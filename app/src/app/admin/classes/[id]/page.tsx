@@ -22,7 +22,8 @@ import {
   getTuitionStatusForClasses,
   listStaff,
 } from "@/lib/queries";
-import { LANGUAGE_LABELS, SOURCE_LABELS, facebookGroupName, formatClassSchedule } from "@/lib/types";
+import { LANGUAGE_LABELS, SOURCE_LABELS, childName, facebookGroupName, formatClassSchedule, getSuggestedPackagePrice, parentName } from "@/lib/types";
+import { db } from "@/lib/db";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
 import { IconCalendarCheck, IconChevronLeft, SubjectIcon } from "@/components/icons";
 import {
@@ -41,6 +42,7 @@ import ClassActions from "./class-actions";
 import PackageWidget from "./package-widget";
 import TeacherRatePicker from "./teacher-rate-picker";
 import MergeWidget from "./merge-widget";
+import PaymentWidget, { type PaymentHistoryRow } from "./payment-widget";
 import RestoreButton from "./restore-button";
 import { localFromSqlUtc, vnDate } from "@/lib/format";
 import { customerClassIds } from "@/lib/bonus";
@@ -104,6 +106,17 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
   const students = listStudents();
   const progress = getPackageProgress(cls);
   const tuition = getTuitionStatusForClasses([cls]).get(cls.id) ?? null;
+  // Lịch sử đóng tiền của cả khách (mọi buổi trong tuần dùng chung gói).
+  const payIds = [...new Set([cls.id, ...customerClassIds(cls.id)])];
+  const paymentHistory = db
+    .prepare(
+      `SELECT p.id, p.amount, p.paid_at, p.note, u.name AS recorded_by_name
+         FROM payments p LEFT JOIN users u ON u.id = p.recorded_by
+        WHERE p.class_id IN (${payIds.map(() => "?").join(",")})
+        ORDER BY p.paid_at DESC, p.id DESC`
+    )
+    .all(...payIds) as PaymentHistoryRow[];
+  const suggestedPrice = progress ? getSuggestedPackagePrice(cls.subject, progress.registered) : null;
   const weeklySlots = listPackageSlots(cls);
   const siblings = listSiblingClasses(cls)
     .filter((s) => s.package_id)
@@ -113,16 +126,26 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
       progress: getPackageProgress(s)!,
     }));
 
-  // Lớp khác cùng giáo viên (chưa cùng khách) — để gộp hai lớp ghi nhầm thành hai khách.
+  // Khách khác (chưa cùng khách) — để gộp hai lớp ghi nhầm thành hai khách.
+  // Quản lý gộp được với khách của bất kỳ giáo viên nào; mỗi khách một dòng.
   const sameCustomer = new Set(customerClassIds(cls.id));
-  const mergeCandidates =
-    canManage && cls.teacher_id
-      ? listClasses({ teacherId: cls.teacher_id })
-          .filter((c) => c.status !== "ended" && !sameCustomer.has(c.id) && c.id !== cls.id)
-          .filter((c) => !(cls.package_id && c.package_id === cls.package_id))
-          .sort((a, b) => a.student_name.localeCompare(b.student_name, "vi"))
-          .map((c) => ({ id: c.id, label: `${c.student_name} · ${c.subject} · ${formatClassSchedule(c)}` }))
-      : [];
+  const seenCustomer = new Set<string>();
+  const mergeCandidates = canManage
+    ? listClasses()
+        .filter((c) => c.status !== "ended" && !sameCustomer.has(c.id) && c.id !== cls.id)
+        .filter((c) => !(cls.package_id && c.package_id === cls.package_id))
+        .filter((c) => {
+          const k = c.package_id ? `p${c.package_id}` : `c${c.id}`;
+          if (seenCustomer.has(k)) return false;
+          seenCustomer.add(k);
+          return true;
+        })
+        .sort((a, b) => parentName(a).localeCompare(parentName(b), "vi"))
+        .map((c) => ({
+          id: c.id,
+          label: `${parentName(c)}${childName(c) ? ` (HV: ${childName(c)})` : ""} · ${c.subject} · ${formatClassSchedule(c)} · ${c.teacher_name || "chưa có GV"}${c.code ? ` · ${c.code}` : ""}`,
+        }))
+    : [];
 
   return (
     <div className="space-y-5">
@@ -297,6 +320,14 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
                 />
               ) : null
             }
+          />
+          <PaymentWidget
+            classId={cls.id}
+            history={paymentHistory}
+            suggestedPrice={suggestedPrice}
+            suggestedLabel={progress ? `${cls.subject} ${progress.registered} tiết` : cls.subject}
+            canRecord={isAdmin}
+            canDelete={session?.role === "admin"}
           />
           <StudentLinkWidget
             classId={cls.id}

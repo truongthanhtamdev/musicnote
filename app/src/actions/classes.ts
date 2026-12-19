@@ -38,12 +38,12 @@ import { contactEmailOf, meetingLinkMail, queueMail } from "@/lib/mail";
 import {
   awardConversionForClass,
   awardMissingForCustomer,
-  CONVERTED_STAGES,
   customerClassIds,
   transferClassBonuses,
 } from "@/lib/bonus";
 import type { FormState } from "./teachers";
 import { nextClassCode } from "@/lib/class-code";
+import { applyStage, autoStage, stageSiblingIds, TRIAL_STAGES } from "@/lib/class-stage";
 
 function notifyTeacherOfAssignment(params: {
   teacherId: number;
@@ -650,7 +650,10 @@ export async function adjustPackageUsedAction(packageId: number, used: number | 
       "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?"
     ).run(used, packageId);
   }
+  const anyClass = db.prepare("SELECT id FROM classes WHERE package_id = ? LIMIT 1").get(packageId) as { id: number } | undefined;
+  if (anyClass) autoStage(anyClass.id);
   revalidatePath("/admin/classes");
+  revalidatePath("/admin/packages");
   revalidatePath("/teacher");
   revalidatePath("/teacher/schedule");
 }
@@ -741,6 +744,8 @@ export async function saveClassPackageAction(
   // mới cộng thưởng, còn ghi ngay ở đây (đường hay dùng nhất) thì nhân viên
   // đặt hẹn mất trắng khoản thưởng.
   if (amount > 0) awardConversionForClass(classId, paidAt);
+  // Học vượt gói thì tự chuyển "Đang học, chưa hoàn thành HP".
+  autoStage(classId);
 
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
@@ -949,56 +954,6 @@ function applyTeacherAssignment(classId: number, teacherId: number | null) {
  * Ngày học lại chỉ giữ khi stage đúng là một trạng thái Tạm OFF — chuyển sang
  * trạng thái khác thì xoá luôn, khỏi còn cảnh báo mồ côi.
  */
-/**
- * Các buổi khác trong tuần của cùng khách, cùng môn, đang cùng trạng thái với
- * lớp này — đổi trạng thái thì đổi cả nhóm. Buổi đã bị "Ngừng" riêng (khách
- * bỏ một buổi trong tuần) có trạng thái khác nên không bị kéo theo.
- */
-function stageSiblingIds(classId: number): number[] {
-  const cls = getClass(classId);
-  if (!cls) return [];
-  return listSiblingClasses(cls)
-    .filter((s) => s.subject === cls.subject && s.stage === cls.stage)
-    .map((s) => s.id);
-}
-
-/** Hai bước "đang thử" của một khách mới. */
-const TRIAL_STAGES = ["trial", "trial_awaiting_fee"];
-
-/**
- * Đổi trạng thái lớp (và các buổi cùng khách đang chung trạng thái), cộng
- * thưởng chốt lớp khi khách đi từ học thử sang học chính thức. Phần dùng chung
- * của trang lớp (quản lý) và trang "Cập nhật lớp" (giáo viên).
- */
-function applyStage(classId: number, stage: string, pausedUntil?: string | null) {
-  const info = classStage(stage);
-  const before = db.prepare("SELECT stage FROM classes WHERE id = ?").get(classId) as
-    | { stage: string }
-    | undefined;
-  // Khách học nhiều buổi/tuần là nhiều dòng lớp. Cho Tạm OFF mà chỉ đổi đúng
-  // một buổi thì các buổi kia vẫn nằm trong lịch giáo viên. Nên đổi luôn các
-  // buổi cùng khách, cùng môn đang chung trạng thái với buổi này.
-  const ids = [classId, ...stageSiblingIds(classId)];
-  const update = db.prepare("UPDATE classes SET stage = ?, status = ?, paused_until = ? WHERE id = ?");
-  for (const id of ids) {
-    update.run(info.value, info.status, info.paused ? pausedUntil || null : null, id);
-  }
-  // "Chốt lớp": khách đang ở bước học thử chuyển sang đi học chính thức. Quy
-  // tắc thưởng là chốt lớp HOẶC đóng tiền, nên đổi trạng thái thôi cũng đủ —
-  // khách đóng tiền sau thì cùng khoá chống trùng, không ghi lần hai. Chỉ tính
-  // khi đi ra từ bước học thử, để việc sửa nhãn cho lớp cũ không sinh thưởng.
-  // Cũng tính khi lớp đã có buổi học thử dạy xong, dù bước trước không phải
-  // "Học thử" (VD Học thử → Tạm OFF → Đang học): khách vẫn là khách mới chốt.
-  if (before && CONVERTED_STAGES.includes(info.value)) {
-    const hadTrial =
-      TRIAL_STAGES.includes(before.stage) ||
-      !!db
-        .prepare("SELECT 1 FROM attendance WHERE class_id = ? AND is_trial = 1 AND status = 'completed' LIMIT 1")
-        .get(classId);
-    if (hadTrial) awardConversionForClass(classId, todayISO());
-  }
-}
-
 export async function setClassStageAction(
   classId: number,
   stage: string,
@@ -1569,6 +1524,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
     "lop_hoc",
     `GV cập nhật thông tin ${main.student_name} (${main.subject})${changes.length ? ": " + changes.join("; ") : " — xác nhận đúng"}`
   );
+  autoStage(main.id);
   revalidateClassViews(main.id);
   revalidatePath("/teacher/cap-nhat");
   return { success: true };

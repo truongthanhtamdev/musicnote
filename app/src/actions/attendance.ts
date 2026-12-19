@@ -24,6 +24,7 @@ import {
 import { logAudit } from "@/lib/audit";
 import { awardTrialBonus } from "@/lib/bonus";
 import type { FormState } from "./teachers";
+import { autoStage } from "@/lib/class-stage";
 
 const VALID_STATUS: AttendanceStatus[] = [
   "completed",
@@ -277,6 +278,15 @@ export async function markAttendanceAction(
 
   if (saved && statedSessionNumber !== null) applyStatedSessionNumber(saved.id, statedSessionNumber);
 
+  // Tự đổi trạng thái: lớp Học thử điểm danh buổi học chính thức → Đang học;
+  // học vượt gói → Đang học, chưa hoàn thành HP.
+  if (saved) {
+    const now = db.prepare("SELECT status, is_trial FROM attendance WHERE id = ?").get(saved.id) as
+      | { status: string; is_trial: number }
+      | undefined;
+    autoStage(classId, { realSessionDone: now?.status === "completed" && !now.is_trial });
+  }
+
   // Buổi thứ mấy (đếm lại sau khi lưu) + khóa đang học — để soạn tin gửi nhóm lớp.
   const sessionNumber = saved ? sessionNumberMap(sessionPoolClassIds(classId)).get(saved.id) : undefined;
   const course = owned.package_id
@@ -361,6 +371,9 @@ export async function correctAttendanceAction(
   // Sửa thành buổi học thử đã dạy xong thì cũng phải ghi thưởng — trước đây
   // chỉ lúc giáo viên tự điểm danh mới ghi, Quản lý sửa lại thì mất.
   awardTrialBonus(id);
+  autoStage(existing.class_id, {
+    realSessionDone: status === "completed" && !(db.prepare("SELECT is_trial FROM attendance WHERE id = ?").get(id) as { is_trial: number } | undefined)?.is_trial,
+  });
 
   // Sửa điểm danh là sửa cả tiền công giáo viên lẫn số tiết còn lại của
   // khách, nên phải ghi lại ai sửa.

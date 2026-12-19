@@ -10,9 +10,8 @@ import {
 import type { FormState } from "@/actions/teachers";
 import { UsedSessionsEditor } from "@/components/used-sessions-editor";
 import MarkPaidButton from "../../cham-khach/mark-paid-button";
-import { PACKAGE_OPTIONS, getSuggestedPackagePrice } from "@/lib/types";
-import { todayISO, formatVND } from "@/lib/format";
-import { MoneyInput } from "@/components/money-input";
+import { PACKAGE_OPTIONS } from "@/lib/types";
+import { formatVND } from "@/lib/format";
 import type { PackageProgress, TuitionStatus } from "@/lib/queries";
 import AddSessionsForm from "./add-sessions-form";
 
@@ -49,7 +48,6 @@ export default function PackageWidget({
   const [bonus, setBonus] = useState(progress ? String(progress.bonus) : String(wheelBonus ?? 0));
   const [courseCount, setCourseCount] = useState(progress ? String(progress.courseCount) : "1");
   const [used, setUsed] = useState(progress ? String(progress.used) : "0");
-  const [amount, setAmount] = useState("");
 
   // Lưu xong thì đồng bộ lại các ô theo số liệu mới từ server và xoá ô học
   // phí, tránh bấm lưu lần nữa là ghi trùng một khoản thu. Chỉnh state ngay
@@ -62,20 +60,13 @@ export default function PackageWidget({
       setBonus(progress ? String(progress.bonus) : bonus);
       setCourseCount(progress ? String(progress.courseCount) : courseCount);
       setUsed(progress ? String(progress.used) : used);
-      setAmount("");
       setFormKey((k) => k + 1);
     }
   }
 
-  // Đổi số buổi đăng ký thì gợi ý luôn học phí theo bảng giá — admin sửa lại
-  // nếu khách được giá khác.
   function pickTotal(value: string) {
     setTotal(value);
-    const suggested = getSuggestedPackagePrice(subject, Number(value));
-    if (suggested) setAmount(String(suggested));
   }
-
-  const suggested = getSuggestedPackagePrice(subject, Number(total));
 
   return (
     <div className="bg-white rounded-2xl border border-navy-100 p-4">
@@ -268,47 +259,6 @@ export default function PackageWidget({
           ))}
         </div>
 
-        {canRecordPayment && (
-          <>
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-xs text-ink-500 mb-1" htmlFor="pk-amount">
-                  Học phí đã đóng
-                </label>
-                <MoneyInput
-                  id="pk-amount"
-                  name="amount"
-                  value={amount}
-                  onValueChange={setAmount}
-                  placeholder="Bỏ trống nếu chưa đóng"
-                  className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm tabular"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-500 mb-1" htmlFor="pk-paid-at">
-                  Ngày đóng
-                </label>
-                <input
-                  id="pk-paid-at"
-                  name="paid_at"
-                  type="date"
-                  defaultValue={todayISO()}
-                  className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <input
-              name="note"
-              placeholder="Ghi chú khoản thu (VD: đóng gói 50 tiết)"
-              className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
-            />
-            <p className="text-xs text-ink-400 -mt-1">
-              {suggested
-                ? `Giá gợi ý cho ${subject} ${total} tiết: ${formatVND(suggested)} — sửa lại nếu khác.`
-                : "Bỏ trống ô học phí nếu chỉ muốn cập nhật số buổi."}
-            </p>
-          </>
-        )}
 
         {Number(used) > (Number(total) || 0) + (Number(bonus) || 0) && Number(total) > 0 && (
           <p className="text-sm rounded-lg bg-coral-50 border border-coral-200 px-3 py-2 text-coral-700">
@@ -319,7 +269,7 @@ export default function PackageWidget({
         )}
         {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
         {state.success && (
-          <p className="text-sm text-mint-600">Đã lưu gói học{canRecordPayment ? " và học phí" : ""}.</p>
+          <p className="text-sm text-mint-600">Đã lưu gói học. Thu tiền ghi ở mục &quot;Thu học phí&quot; bên dưới.</p>
         )}
         {state.success && state.notice && (
           <p className="text-sm font-semibold text-coral-700">⚠ {state.notice}</p>

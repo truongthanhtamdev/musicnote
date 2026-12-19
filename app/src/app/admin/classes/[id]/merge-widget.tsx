@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { mergeClassIntoAction } from "@/actions/classes";
+import { foldVietnamese } from "@/lib/format";
 
 /**
  * Hai lớp ghi thành hai khách khác tên nhưng thật ra là một khách học nhiều
@@ -19,6 +20,9 @@ export default function MergeWidget({
   candidates: { id: number; label: string }[];
 }) {
   const [target, setTarget] = useState("");
+  const [q, setQ] = useState("");
+  const fq = foldVietnamese(q.trim());
+  const shown = fq ? candidates.filter((c) => foldVietnamese(c.label).includes(fq)) : candidates;
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -30,13 +34,19 @@ export default function MergeWidget({
         Lớp này thật ra là <b>buổi khác của một khách đã có</b>? Chọn lớp đó để gộp thành một khách (học nhiều buổi/tuần, dùng
         chung gói). Lịch sử điểm danh và học phí của từng buổi giữ nguyên.
       </p>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Gõ tên phụ huynh, tên bé hoặc mã HV để tìm..."
+        className="w-full rounded-xl border border-navy-200 bg-white px-3 py-2 text-sm"
+      />
       <select
         value={target}
         onChange={(e) => setTarget(e.target.value)}
         className="w-full rounded-xl border border-navy-200 bg-white px-3 py-2 text-sm"
       >
-        <option value="">-- Chọn lớp của cùng khách --</option>
-        {candidates.map((c) => (
+        <option value="">-- Chọn khách để gộp ({shown.length}) --</option>
+        {shown.map((c) => (
           <option key={c.id} value={c.id}>
             {c.label}
           </option>
