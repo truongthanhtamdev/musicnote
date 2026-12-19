@@ -28,7 +28,7 @@ export function CustomerActions({
   mainId: number;
   name: string;
   paused: boolean;
-  others: { mainId: number; label: string }[];
+  others: { mainId: number; label: string; dupe?: boolean }[];
 }) {
   const [mode, setMode] = useState<"" | "merge">("");
   const [target, setTarget] = useState("");
@@ -50,9 +50,32 @@ export function CustomerActions({
       }
     });
   const picked = others.find((o) => String(o.mainId) === target);
+  const dupes = others.filter((o) => o.dupe);
+  const merge = (o: { mainId: number; label: string }) => {
+    if (confirm(`Gộp "${name}" vào khách "${o.label}"? Các buổi về chung 1 thẻ, dùng chung gói; điểm danh và học phí giữ nguyên.`))
+      run(() => mergeClassIntoAction(mainId, o.mainId, ids));
+  };
 
   return (
     <div className="border-t border-navy-100 pt-2.5 space-y-2">
+      {dupes.map((o) => (
+        <div
+          key={o.mainId}
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-800"
+        >
+          <span className="min-w-0 flex-1">
+            🔗 Trùng khách với: <b>{o.label}</b>
+          </span>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => merge(o)}
+            className="rounded-lg bg-navy-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+          >
+            {pending ? "Đang gộp..." : "Gộp thành 1 khách"}
+          </button>
+        </div>
+      ))}
       <div className="flex flex-wrap items-center gap-1.5">
         <Link
           href={`/teacher/attendance?classId=${mainId}`}
@@ -109,7 +132,7 @@ export function CustomerActions({
             <option value="">-- Chọn khách --</option>
             {others.map((o) => (
               <option key={o.mainId} value={o.mainId}>
-                {o.label}
+                {`${o.dupe ? "🔗 " : ""}${o.label}`}
               </option>
             ))}
           </select>
@@ -117,8 +140,7 @@ export function CustomerActions({
             type="button"
             disabled={!picked || pending}
             onClick={() => {
-              if (picked && confirm(`Gộp "${name}" vào khách "${picked.label}"?`))
-                run(() => mergeClassIntoAction(mainId, picked.mainId, ids));
+              if (picked) merge(picked);
             }}
             className="rounded-lg bg-navy-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
           >
