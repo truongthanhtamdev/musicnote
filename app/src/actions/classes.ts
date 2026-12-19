@@ -18,6 +18,7 @@ import {
   getPackageProgressBatch,
   isTeacherAvailable,
   listSiblingClasses,
+  listPackageSlots,
 } from "@/lib/queries";
 import {
   classStage,
@@ -1605,7 +1606,12 @@ export async function mergeClassIntoAction(
   const src = getClass(classId);
   const dst = getClass(targetId);
   if (!src || !dst) return { error: "Không tìm thấy lớp" };
-  const moving = [...new Set([...customerClassIds(classId), ...alsoIds])];
+  // Mọi buổi của khách này — chưa có gói thì nhận theo người + môn (listPackageSlots).
+  // Giáo viên chỉ kéo theo buổi của chính mình (khách trùng tên của giáo viên khác không đụng tới).
+  const mine = (c: ClassRow) => session.role !== "teacher" || c.teacher_id === session.userId;
+  const moving = [
+    ...new Set([...customerClassIds(classId), ...listPackageSlots(src).filter(mine).map((c) => c.id), ...alsoIds]),
+  ];
   // Giáo viên gộp được khách của chính mình; còn lại là quản lý.
   const ownAll = (ids: number[]) =>
     ids.every((id) => (db.prepare("SELECT teacher_id FROM classes WHERE id = ?").get(id) as { teacher_id: number | null } | undefined)?.teacher_id === session.userId);
@@ -1616,14 +1622,15 @@ export async function mergeClassIntoAction(
       return { error: "Chỉ quản lý được gộp lớp" };
   }
 
-  if (customerClassIds(targetId).some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
+  const targetIds = [...new Set([...customerClassIds(targetId), ...listPackageSlots(dst).filter(mine).map((c) => c.id)])];
+  if (targetIds.some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
 
   // Buổi trùng đúng thứ + giờ với một buổi khách đã có (cùng một lịch bị nhập
   // hai lần): gộp vào thì thẻ có hai lịch giống hệt, lưu bị báo trùng. Ngừng
   // buổi đó (giữ điểm danh / học phí đã ghi), lịch chỉ còn một.
   const slotKey = (c: ClassRow) => (c.schedule_type === "fixed" && c.status !== "ended" ? `${c.day_of_week}|${c.start_time}` : "");
   const taken = new Set(
-    customerClassIds(targetId)
+    targetIds
       .map((id) => getClass(id))
       .map((c) => (c ? slotKey(c) : ""))
       .filter(Boolean)
@@ -1653,12 +1660,16 @@ export async function mergeClassIntoAction(
     if (!packageId && src.package_id) {
       packageId = src.package_id;
       const setPkg = db.prepare("UPDATE classes SET package_id = ? WHERE id = ?");
-      for (const id of customerClassIds(targetId)) setPkg.run(packageId, id);
+      for (const id of targetIds) setPkg.run(packageId, id);
     }
     const up = db.prepare(
       `UPDATE classes SET student_name = ?, guardian_name = ?, student_phone = ?, facebook_url = ?, student_user_id = ?,
               code = ?, messenger_url = ?, coordinator_id = ?, country = ?, customer_channel = ?, customer_channel_note = ?,
-              teacher_label = ?, package_id = ?, stage = ?, status = ?, paused_until = ?
+              teacher_label = ?, package_id = ?,
+              -- Buổi đã "Ngừng" của khách giữ nguyên là ngừng, không bị gộp bật lại.
+              stage = CASE WHEN status = 'ended' THEN stage ELSE ? END,
+              status = CASE WHEN status = 'ended' THEN status ELSE ? END,
+              paused_until = CASE WHEN status = 'ended' THEN paused_until ELSE ? END
         WHERE id = ?`
     );
     for (const id of moving) {
@@ -1683,7 +1694,7 @@ export async function mergeClassIntoAction(
       );
     }
     const setAlias = db.prepare("UPDATE classes SET alias_codes = ? WHERE id = ?");
-    for (const id of new Set([...moving, ...customerClassIds(targetId)])) setAlias.run(aliases, id);
+    for (const id of new Set([...moving, ...targetIds])) setAlias.run(aliases, id);
     const endDup = db.prepare(
       "UPDATE classes SET stage = 'not_studying', status = 'ended', paused_until = NULL, merged_into = ? WHERE id = ?"
     );

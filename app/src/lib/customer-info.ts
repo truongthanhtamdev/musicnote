@@ -1,5 +1,5 @@
 import { getPackageProgressForClasses } from "./queries";
-import { localFromSqlUtc } from "./format";
+import { foldVietnamese, localFromSqlUtc } from "./format";
 import { classStage, DAY_ORDER, personKey, type ClassRow } from "./types";
 
 /**
@@ -32,7 +32,10 @@ export interface CustomerInfo {
 }
 
 export function customerGroupKey(c: ClassRow): string {
-  return c.package_id ? `p${c.package_id}` : `${personKey(c)}|${c.subject}`;
+  // Chưa có gói: cùng bé + cùng phụ huynh + cùng môn (khớp listPackageSlots trong lib/queries).
+  return c.package_id
+    ? `p${c.package_id}`
+    : `${personKey(c)}|${foldVietnamese((c.guardian_name ?? "").trim().toLowerCase())}|${c.subject}`;
 }
 
 export function buildCustomerInfo<T extends ClassRow>(classes: T[]): (CustomerInfo & { classes: T[] })[] {

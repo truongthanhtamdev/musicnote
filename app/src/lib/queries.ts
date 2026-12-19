@@ -1892,10 +1892,25 @@ export function listPausedClassesDue(withinDays = PAUSE_RETURN_WARNING_DAYS): Pa
  * chưa có gì để nhóm chúng lại.
  */
 export function listPackageSlots(cls: ClassRow): ClassRow[] {
-  if (!cls.package_id) return [cls];
-  return db
-    .prepare("SELECT * FROM classes WHERE package_id = ? ORDER BY day_of_week, start_time")
-    .all(cls.package_id) as ClassRow[];
+  // Chưa có gói (VD gộp hai lớp đều chưa ghi số tiết): các buổi của cùng khách
+  // nhận ra theo người + môn, giống trang Cập nhật lớp của giáo viên.
+  const rows = cls.package_id
+    ? (db.prepare("SELECT * FROM classes WHERE package_id = ? ORDER BY day_of_week, start_time").all(cls.package_id) as ClassRow[])
+    : (
+        db
+          .prepare(
+            "SELECT * FROM classes WHERE package_id IS NULL AND subject = ? AND deleted_at IS NULL ORDER BY day_of_week, start_time"
+          )
+          .all(cls.subject) as ClassRow[]
+      ).filter(
+        // Cùng bé và cùng phụ huynh — hai bé trùng tên khác nhà không bị coi là một khách.
+        (c) =>
+          personKey(c) === personKey(cls) &&
+          foldVietnamese((c.guardian_name ?? "").trim().toLowerCase()) === foldVietnamese((cls.guardian_name ?? "").trim().toLowerCase())
+      );
+  // Buổi trùng thứ + giờ đã ngừng khi gộp lớp thì không hiện nữa.
+  const shown = rows.filter((c) => !c.merged_into || c.id === cls.id);
+  return shown.length ? shown : [cls];
 }
 
 // ---------------------------------------------------------------------------
