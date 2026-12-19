@@ -10,7 +10,7 @@ import { getUserById, getUserByEmail } from "@/lib/auth";
 import { createStudentAccount } from "@/lib/student-accounts";
 import { getCenterContact, normalizeLoginPhone } from "@/lib/queries";
 import { cleanEmail, contactEmailOf, queueMail, trialBookedMail, welcomeMail } from "@/lib/mail";
-import { todayISO } from "@/lib/format";
+import { normalizeFacebookUrl, todayISO } from "@/lib/format";
 import {
   SUBJECT_SUGGESTIONS,
   type TrialRequestStatus,
@@ -307,8 +307,8 @@ export async function bookTrialAction(
     db.prepare(
       `INSERT INTO classes (student_name, student_phone, student_user_id, subject, language, source,
          schedule_type, day_of_week, start_time, duration_minutes, teacher_id, notes, coordinator_id,
-         status, stage, trial_pending, start_date, code)
-       VALUES (?, ?, ?, ?, ?, 'center', 'fixed', ?, ?, 60, NULL, ?, ?, 'active', 'trial', 1, ?, ?)`
+         status, stage, trial_pending, start_date, code, facebook_url)
+       VALUES (?, ?, ?, ?, ?, 'center', 'fixed', ?, ?, 60, NULL, ?, ?, 'active', 'trial', 1, ?, ?, ?)`
     ).run(
       req.name,
       req.phone,
@@ -320,7 +320,12 @@ export async function bookTrialAction(
       noteParts.join(" · "),
       coordinatorId,
       startDate,
-      newCode
+      newCode,
+      // Khách để lại link Facebook lúc đăng ký thì gắn luôn vào lớp — giáo viên,
+      // giáo vụ thấy ngay ở ô "Link Facebook của khách", không phải chép lại.
+      req.contact && /(facebook\.com|fb\.com|fb\.me|m\.me|messenger\.com)\//i.test(req.contact)
+        ? normalizeFacebookUrl(req.contact.trim().match(/\S*(facebook\.com|fb\.com|fb\.me|m\.me|messenger\.com)\/\S*/i)?.[0] ?? req.contact)
+        : null
     );
     db.prepare("UPDATE trial_requests SET status = 'done' WHERE id = ?").run(requestId);
     return newCode;

@@ -1426,13 +1426,9 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   let code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
   // Để trống Mã HV thì tự cấp mã theo môn (VD P2612003) — không ai phải tự nghĩ mã.
   if (formData.has("code") && !code) code = rows.find((r) => r.code)?.code || nextClassCode(main.subject);
-  // Link cá nhân của khách (Facebook / Zalo). Gõ số điện thoại thì hiểu là Zalo.
+  // Link Facebook cá nhân của khách (dán link hoặc gõ tên tài khoản Facebook).
   const personalRaw = String(formData.get("facebook_url") || "").trim().slice(0, 300);
-  const personal = !personalRaw
-    ? null
-    : /^(\+?84|0)\d{9}$/.test(personalRaw.replace(/[\s.]/g, ""))
-      ? `https://zalo.me/${personalRaw.replace(/[\s.]/g, "").replace(/^\+?84/, "0")}`
-      : normalizeFacebookUrl(personalRaw);
+  const personal = personalRaw ? normalizeFacebookUrl(personalRaw) : null;
   // Tên theo đúng quy ước file trung tâm: có tên bé thì tên bé là tên học viên,
   // "Tên HV / Phụ huynh" là phụ huynh; không có tên bé thì đó là tên học viên.
   const customer = String(formData.get("customer") || "").trim().slice(0, 120);
@@ -1513,7 +1509,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
     const oldPersonal = rows.find((r) => r.facebook_url)?.facebook_url ?? null;
     if (formData.has("facebook_url") && (personal ?? null) !== oldPersonal) {
       setAll("UPDATE classes SET facebook_url = ? WHERE id = ?", personal);
-      changes.push(personal ? "gắn link cá nhân khách" : "gỡ link cá nhân khách");
+      changes.push(personal ? "gắn link Facebook khách" : "gỡ link Facebook khách");
     }
     // Mã HV cũng là khoá khớp lớp khi nhập lại file Excel của trung tâm.
     const oldCode = rows.find((r) => r.code)?.code ?? null;

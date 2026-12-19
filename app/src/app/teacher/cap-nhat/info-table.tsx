@@ -24,7 +24,7 @@ export interface InfoRow {
   stageClass: string;
   pausedUntil: string | null;
   link: string | null;
-  /** Link cá nhân của khách (Facebook / Zalo). */
+  /** Link Facebook cá nhân của khách. */
   personal: string | null;
   /** "YYYY-MM-DD HH:MM" giờ trung tâm. */
   checkedAt: string | null;
@@ -244,13 +244,13 @@ function RowForm({ row, others }: { row: InfoRow; others: { mainId: number; labe
           </div>
         </div>
 
-        <div>
-          <label className={lbl}>ID cá nhân của khách (Facebook / Zalo)</label>
+        <div className="sm:col-span-2">
+          <label className={lbl}>Link Facebook của khách</label>
           <div className="flex gap-1.5">
             <input
               name="facebook_url"
               defaultValue={row.personal ?? ""}
-              placeholder="Link Facebook, link Zalo hoặc SĐT Zalo"
+              placeholder="Dán link Facebook — khách dùng Zalo thì để trống"
               className={input}
             />
             {row.personal && (
