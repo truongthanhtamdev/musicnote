@@ -525,7 +525,9 @@ export async function updateClassAction(
       id
     );
   }
-  if (formData.has("messenger_url")) {
+  // Link nhóm, SĐT, phụ huynh, link Facebook là thông tin khách do trung tâm
+  // cập nhật — giáo viên không sửa (chỉ sửa lịch, tên riêng mình thấy, link Meet).
+  if (!isTeacher && formData.has("messenger_url")) {
     const raw = String(formData.get("messenger_url") || "").trim().slice(0, 300);
     const messengerUrl = raw ? (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`) : null;
     db.prepare(`UPDATE classes SET messenger_url = ? WHERE id = ? ${isTeacher ? "AND teacher_id = ?" : ""}`).run(
@@ -534,15 +536,12 @@ export async function updateClassAction(
   }
   const result = db
     .prepare(
-      `UPDATE classes SET ${isTeacher ? "" : "student_name=?, "}student_phone=?, guardian_name=?, facebook_url=?, level=?, subject=?, language=?, schedule_type=?, day_of_week=?, start_time=?, duration_minutes=?, notes=?, meeting_url=?
+      `UPDATE classes SET ${isTeacher ? "" : "student_name=?, student_phone=?, guardian_name=?, facebook_url=?, "}level=?, subject=?, language=?, schedule_type=?, day_of_week=?, start_time=?, duration_minutes=?, notes=?, meeting_url=?
        WHERE id = ? ${isTeacher ? "AND teacher_id = ?" : ""}`
     )
     .run(
       ...([
-        ...(isTeacher ? [] : [studentName]),
-        studentPhone || null,
-        guardianName || null,
-        facebookUrl,
+        ...(isTeacher ? [] : [studentName, studentPhone || null, guardianName || null, facebookUrl]),
         level || null,
         subject,
         language,
@@ -562,7 +561,7 @@ export async function updateClassAction(
   // Thông tin khách + link nhóm là của KHÁCH, không của riêng buổi: đồng bộ cho
   // mọi buổi trong tuần của cùng khách, để giáo vụ, giáo viên và quản lý (ở bất
   // kỳ buổi nào) đều thấy cùng một SĐT, phụ huynh, Facebook và nhóm lớp.
-  if (result.changes > 0) {
+  if (result.changes > 0 && !isTeacher) {
     const fresh = getClass(id);
     if (fresh) {
       const siblings = sameCustomerClassIds(fresh).filter((x) => x !== id);
@@ -1409,9 +1408,11 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   const totalRaw = String(formData.get("total_sessions") || "").trim();
   const usedRaw = String(formData.get("used_sessions") || "").trim();
   const courseRaw = String(formData.get("course_count") || "").trim();
-  const total = totalRaw === "" ? null : Number(totalRaw);
-  const used = usedRaw === "" ? null : Number(usedRaw);
-  const course = courseRaw === "" ? null : Number(courseRaw);
+  // Khóa, số tiết ĐK, đã học, tên, mã HV, link nhóm, link Facebook do trung tâm
+  // cập nhật — giáo viên chỉ sửa lịch và trạng thái, gửi lên cũng bỏ qua.
+  const total = isTeacher || totalRaw === "" ? null : Number(totalRaw);
+  const used = isTeacher || usedRaw === "" ? null : Number(usedRaw);
+  const course = isTeacher || courseRaw === "" ? null : Number(courseRaw);
   if (total !== null && (!Number.isInteger(total) || total < 1 || total > 500)) return { error: "Số tiết đăng ký không hợp lệ" };
   if (course !== null && (!Number.isInteger(course) || course < 1 || course > 50)) return { error: "Khóa học không hợp lệ" };
   if (used !== null && (!Number.isInteger(used) || used < 0)) return { error: "Số tiết đã học không hợp lệ" };
@@ -1439,7 +1440,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   if (linkRaw && !link) return { error: "Link nhóm chưa đúng — mở nhóm → Chia sẻ link → Sao chép rồi dán lại" };
   let code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
   // Để trống Mã HV thì tự cấp mã theo môn (VD P2612003) — không ai phải tự nghĩ mã.
-  if (formData.has("code") && !code) code = rows.find((r) => r.code)?.code || nextClassCode(main.subject);
+  if (!isTeacher && formData.has("code") && !code) code = rows.find((r) => r.code)?.code || nextClassCode(main.subject);
   // Link Facebook cá nhân của khách (dán link hoặc gõ tên tài khoản Facebook).
   const personalRaw = String(formData.get("facebook_url") || "").trim().slice(0, 300);
   const personal = personalRaw ? normalizeFacebookUrl(personalRaw) : null;
@@ -1447,7 +1448,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   // "Tên HV / Phụ huynh" là phụ huynh; không có tên bé thì đó là tên học viên.
   const customer = String(formData.get("customer") || "").trim().slice(0, 120);
   const child = String(formData.get("child") || "").trim().slice(0, 120);
-  const hasNames = formData.has("customer");
+  const hasNames = !isTeacher && formData.has("customer");
   if (hasNames && !customer && !child) return { error: "Cần có tên học viên / phụ huynh" };
   const nextStudent = child || customer;
   const nextGuardian = child && customer && customer !== child ? customer : null;
@@ -1516,18 +1517,18 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
       const st = db.prepare(sql);
       for (const r of rows) st.run(...vals, r.id);
     };
-    if ((link ?? null) !== (main.messenger_url ?? null)) {
+    if (!isTeacher && formData.has("messenger_url") && (link ?? null) !== (main.messenger_url ?? null)) {
       setAll("UPDATE classes SET messenger_url = ? WHERE id = ?", link);
       changes.push(link ? "gắn link nhóm" : "gỡ link nhóm");
     }
     const oldPersonal = rows.find((r) => r.facebook_url)?.facebook_url ?? null;
-    if (formData.has("facebook_url") && (personal ?? null) !== oldPersonal) {
+    if (!isTeacher && formData.has("facebook_url") && (personal ?? null) !== oldPersonal) {
       setAll("UPDATE classes SET facebook_url = ? WHERE id = ?", personal);
       changes.push(personal ? "gắn link Facebook khách" : "gỡ link Facebook khách");
     }
     // Mã HV cũng là khoá khớp lớp khi nhập lại file Excel của trung tâm.
     const oldCode = rows.find((r) => r.code)?.code ?? null;
-    if (formData.has("code") && (code || null) !== oldCode) {
+    if (!isTeacher && formData.has("code") && (code || null) !== oldCode) {
       setAll("UPDATE classes SET code = ? WHERE id = ?", code || null);
       changes.push(`mã HV ${oldCode ?? "(trống)"} → ${code || "(trống)"}`);
     }

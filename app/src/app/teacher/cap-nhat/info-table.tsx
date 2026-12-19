@@ -36,6 +36,37 @@ const initialState: FormState = {};
 const input =
   "w-full rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-sm tabular focus:border-wood-400 focus:outline-none";
 const lbl = "block text-[11px] font-semibold text-ink-500 mb-0.5";
+
+/**
+ * Ô do trung tâm quản lý — giáo viên chỉ xem (tên, mã HV, khóa, số tiết, đã
+ * học, link nhóm, link Facebook). Máy chủ cũng bỏ qua nếu giáo viên gửi lên.
+ */
+function Locked({ label, value, href, className = "" }: { label: string; value: string | number | null; href?: string | null; className?: string }) {
+  const empty = value === null || value === "";
+  return (
+    <div className={className}>
+      <span className={lbl}>🔒 {label}</span>
+      <div className="flex gap-1.5">
+        <div
+          className={`min-w-0 flex-1 truncate rounded-lg border border-navy-100 bg-ivory-100 px-2.5 py-1.5 text-sm ${empty ? "text-ink-400" : "text-ink-700"}`}
+          title={empty ? undefined : String(value)}
+        >
+          {empty ? "Chưa có" : value}
+        </div>
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"
+          >
+            Mở
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
 const dmhm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`;
 
 type Slot = { key: string; id: number | null; day: number; time: string };
@@ -111,18 +142,13 @@ function RowForm({ row, others }: { row: InfoRow; others: Other[] }) {
           <input key={id} type="hidden" name="remove_id" value={id} />
         ))}
 
-        <div className="sm:col-span-2 lg:col-span-2">
-          <label className={lbl}>Tên HV / Phụ huynh</label>
-          <input name="customer" defaultValue={row.customer} placeholder="VD MS Trần Thị Thủy" className={input} />
-        </div>
-        <div>
-          <label className={lbl}>Tên bé (nếu có)</label>
-          <input name="child" defaultValue={row.child ?? ""} placeholder="Để trống nếu học viên là người lớn" className={input} />
-        </div>
-        <div>
-          <label className={lbl}>Mã HV</label>
-          <input name="code" defaultValue={row.code ?? ""} placeholder="Để trống — tự tạo khi Lưu" className={input} />
-        </div>
+        <p className="sm:col-span-2 lg:col-span-4 -mb-1 text-[11px] text-ink-500">
+          🔒 Tên, mã HV, khóa, số tiết, đã học, link nhóm và link Facebook do trung tâm cập nhật — sai thì nhắn quản lý. Bạn sửa
+          lịch học và trạng thái.
+        </p>
+        <Locked label="Tên HV / Phụ huynh" value={row.customer} className="sm:col-span-2 lg:col-span-2" />
+        <Locked label="Tên bé (nếu có)" value={row.child} />
+        <Locked label="Mã HV" value={row.code} />
 
         <div className="sm:col-span-2 lg:col-span-4">
           <label className={lbl}>Lịch học (thứ + giờ)</label>
@@ -203,18 +229,9 @@ function RowForm({ row, others }: { row: InfoRow; others: Other[] }) {
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:col-span-2 lg:col-span-2">
-          <div>
-            <label className={lbl}>Khóa HT</label>
-            <input name="course_count" type="number" min={1} defaultValue={row.courseCount ?? ""} className={input} />
-          </div>
-          <div>
-            <label className={lbl}>Số tiết ĐK</label>
-            <input name="total_sessions" type="number" min={1} defaultValue={row.total ?? ""} className={input} />
-          </div>
-          <div>
-            <label className={lbl}>Đã học</label>
-            <input name="used_sessions" type="number" min={0} defaultValue={row.used ?? ""} className={input} />
-          </div>
+          <Locked label="Khóa HT" value={row.courseCount} />
+          <Locked label="Số tiết ĐK" value={row.total} />
+          <Locked label="Đã học" value={row.used} />
           {row.bonus > 0 && <p className="col-span-3 text-[11px] text-ink-400">+ {row.bonus} tiết tặng</p>}
         </div>
 
@@ -237,44 +254,8 @@ function RowForm({ row, others }: { row: InfoRow; others: Other[] }) {
           )}
         </div>
 
-        <div>
-          <label className={lbl}>Link lớp học (nhóm Messenger / Zalo)</label>
-          <div className="flex gap-1.5">
-            <input name="messenger_url" defaultValue={row.link ?? ""} placeholder="Dán link nhóm" className={input} />
-            {row.link && (
-              <a
-                href={row.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"
-              >
-                Mở
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className={lbl}>Link Facebook của khách</label>
-          <div className="flex gap-1.5">
-            <input
-              name="facebook_url"
-              defaultValue={row.personal ?? ""}
-              placeholder="Dán link Facebook — khách dùng Zalo thì để trống"
-              className={input}
-            />
-            {row.personal && (
-              <a
-                href={row.personal}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"
-              >
-                Mở
-              </a>
-            )}
-          </div>
-        </div>
+        <Locked label="Link lớp học (nhóm Messenger / Zalo)" value={row.link} href={row.link} />
+        <Locked label="Link Facebook của khách" value={row.personal} href={row.personal} className="sm:col-span-2" />
 
         <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3">
           <button

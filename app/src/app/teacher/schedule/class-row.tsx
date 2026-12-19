@@ -236,25 +236,28 @@ export default function TeacherClassRow({
             ))}
           </select>
           <input
-            name="student_phone"
-            defaultValue={cls.student_phone || ""}
-            placeholder="SĐT"
-            className={field}
-            aria-label="Số điện thoại"
+            readOnly
+            value={cls.student_phone || ""}
+            placeholder="🔒 SĐT"
+            title="Trung tâm cập nhật — sai thì nhắn quản lý"
+            className={`${field} bg-ivory-100 text-ink-500 cursor-not-allowed`}
+            aria-label="Số điện thoại (trung tâm cập nhật)"
           />
           <input
-            name="guardian_name"
-            defaultValue={cls.guardian_name || ""}
-            placeholder="Tên khách hàng"
-            className={field}
-            aria-label="Tên khách hàng"
+            readOnly
+            value={cls.guardian_name || ""}
+            placeholder="🔒 Tên khách hàng"
+            title="Trung tâm cập nhật — sai thì nhắn quản lý"
+            className={`${field} bg-ivory-100 text-ink-500 cursor-not-allowed`}
+            aria-label="Tên khách hàng (trung tâm cập nhật)"
           />
           <input
-            name="facebook_url"
-            defaultValue={cls.facebook_url || ""}
-            placeholder="Facebook khách hàng"
-            className={field}
-            aria-label="Facebook khách hàng"
+            readOnly
+            value={cls.facebook_url || ""}
+            placeholder="🔒 Facebook khách hàng"
+            title="Trung tâm cập nhật — sai thì nhắn quản lý"
+            className={`${field} bg-ivory-100 text-ink-500 cursor-not-allowed`}
+            aria-label="Facebook khách hàng (trung tâm cập nhật)"
           />
           <input
             name="level"
@@ -319,11 +322,12 @@ export default function TeacherClassRow({
             </p>
           </div>
           <input
-            name="messenger_url"
-            defaultValue={cls.messenger_url || ""}
-            placeholder="Link nhóm Messenger của lớp (để gửi điểm danh)"
-            className={`${field} col-span-2`}
-            aria-label="Link nhóm Messenger của lớp"
+            readOnly
+            value={cls.messenger_url || ""}
+            placeholder="🔒 Link nhóm lớp — trung tâm cập nhật"
+            title="Trung tâm cập nhật — sai thì nhắn quản lý"
+            className={`${field} col-span-2 bg-ivory-100 text-ink-500 cursor-not-allowed`}
+            aria-label="Link nhóm lớp (trung tâm cập nhật)"
           />
         </div>
 
