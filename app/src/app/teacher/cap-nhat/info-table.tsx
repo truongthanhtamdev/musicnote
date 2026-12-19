@@ -24,6 +24,8 @@ export interface InfoRow {
   stageClass: string;
   pausedUntil: string | null;
   link: string | null;
+  /** Link cá nhân của khách (Facebook / Zalo). */
+  personal: string | null;
   /** "YYYY-MM-DD HH:MM" giờ trung tâm. */
   checkedAt: string | null;
   scheduleFixedAt: string | null;
@@ -109,7 +111,7 @@ function RowForm({ row, others }: { row: InfoRow; others: { mainId: number; labe
         </div>
         <div>
           <label className={lbl}>Mã HV</label>
-          <input name="code" defaultValue={row.code ?? ""} placeholder="VD P2606007" className={input} />
+          <input name="code" defaultValue={row.code ?? ""} placeholder="Để trống — tự tạo khi Lưu" className={input} />
         </div>
 
         <div className="sm:col-span-2 lg:col-span-4">
@@ -232,6 +234,28 @@ function RowForm({ row, others }: { row: InfoRow; others: { mainId: number; labe
             {row.link && (
               <a
                 href={row.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"
+              >
+                Mở
+              </a>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <label className={lbl}>ID cá nhân của khách (Facebook / Zalo)</label>
+          <div className="flex gap-1.5">
+            <input
+              name="facebook_url"
+              defaultValue={row.personal ?? ""}
+              placeholder="Link Facebook, link Zalo hoặc SĐT Zalo"
+              className={input}
+            />
+            {row.personal && (
+              <a
+                href={row.personal}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="shrink-0 rounded-lg border border-navy-200 px-2 py-1.5 text-xs font-semibold text-mint-700"

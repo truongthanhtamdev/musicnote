@@ -63,6 +63,7 @@ export default async function TeacherClassInfoPage() {
       stageClass: st.className,
       pausedUntil: main.paused_until,
       link: list.find((c) => c.messenger_url)?.messenger_url ?? null,
+      personal: list.find((c) => c.facebook_url)?.facebook_url ?? null,
       checkedAt: checked ? localFromSqlUtc(checked) : null,
       scheduleFixedAt: fixed ? localFromSqlUtc(fixed) : null,
     };

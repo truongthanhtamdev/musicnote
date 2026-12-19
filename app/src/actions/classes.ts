@@ -43,6 +43,7 @@ import {
   transferClassBonuses,
 } from "@/lib/bonus";
 import type { FormState } from "./teachers";
+import { nextClassCode } from "@/lib/class-code";
 
 function notifyTeacherOfAssignment(params: {
   teacherId: number;
@@ -184,9 +185,12 @@ export async function createClassAction(
   }
 
   const insert = db.prepare(
-    `INSERT INTO classes (student_name, student_phone, guardian_name, facebook_url, level, subject, language, source, package_id, schedule_type, day_of_week, start_time, duration_minutes, teacher_id, notes, coordinator_id, start_date, customer_channel, customer_channel_note, messenger_url, country, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`
+    `INSERT INTO classes (student_name, student_phone, guardian_name, facebook_url, level, subject, language, source, package_id, schedule_type, day_of_week, start_time, duration_minutes, teacher_id, notes, coordinator_id, start_date, customer_channel, customer_channel_note, messenger_url, country, status, code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
   );
+  // Mã lớp tự cấp theo môn (lib/class-code-rules.ts); các buổi trong tuần của
+  // cùng khách dùng chung một mã.
+  const newCode = nextClassCode(subject);
   let firstClassId: number | null = null;
   for (const slot of slots) {
     const info = insert.run(
@@ -212,7 +216,8 @@ export async function createClassAction(
       customerChannel,
       customerChannelNote,
       groupUrl,
-      country
+      country,
+      newCode
     );
     firstClassId ??= Number(info.lastInsertRowid);
   }
@@ -1418,7 +1423,16 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   const linkRaw = String(formData.get("messenger_url") || "").trim().slice(0, 300);
   const link = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
   if (linkRaw && !link) return { error: "Link nhóm chưa đúng — mở nhóm → Chia sẻ link → Sao chép rồi dán lại" };
-  const code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
+  let code = String(formData.get("code") || "").trim().toUpperCase().slice(0, 30);
+  // Để trống Mã HV thì tự cấp mã theo môn (VD P2612003) — không ai phải tự nghĩ mã.
+  if (formData.has("code") && !code) code = rows.find((r) => r.code)?.code || nextClassCode(main.subject);
+  // Link cá nhân của khách (Facebook / Zalo). Gõ số điện thoại thì hiểu là Zalo.
+  const personalRaw = String(formData.get("facebook_url") || "").trim().slice(0, 300);
+  const personal = !personalRaw
+    ? null
+    : /^(\+?84|0)\d{9}$/.test(personalRaw.replace(/[\s.]/g, ""))
+      ? `https://zalo.me/${personalRaw.replace(/[\s.]/g, "").replace(/^\+?84/, "0")}`
+      : normalizeFacebookUrl(personalRaw);
   // Tên theo đúng quy ước file trung tâm: có tên bé thì tên bé là tên học viên,
   // "Tên HV / Phụ huynh" là phụ huynh; không có tên bé thì đó là tên học viên.
   const customer = String(formData.get("customer") || "").trim().slice(0, 120);
@@ -1495,6 +1509,11 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
     if ((link ?? null) !== (main.messenger_url ?? null)) {
       setAll("UPDATE classes SET messenger_url = ? WHERE id = ?", link);
       changes.push(link ? "gắn link nhóm" : "gỡ link nhóm");
+    }
+    const oldPersonal = rows.find((r) => r.facebook_url)?.facebook_url ?? null;
+    if (formData.has("facebook_url") && (personal ?? null) !== oldPersonal) {
+      setAll("UPDATE classes SET facebook_url = ? WHERE id = ?", personal);
+      changes.push(personal ? "gắn link cá nhân khách" : "gỡ link cá nhân khách");
     }
     // Mã HV cũng là khoá khớp lớp khi nhập lại file Excel của trung tâm.
     const oldCode = rows.find((r) => r.code)?.code ?? null;
