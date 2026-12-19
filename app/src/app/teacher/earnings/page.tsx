@@ -108,7 +108,7 @@ export default async function TeacherEarningsPage({
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3 sm:gap-4">
         <MetricCard
           label="Số tiết đã dạy"
           value={mine?.completed_sessions ?? 0}
