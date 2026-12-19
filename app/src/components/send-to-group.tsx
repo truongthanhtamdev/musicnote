@@ -152,7 +152,9 @@ const EVENT = "send-to-group";
  * rời khỏi danh sách "chưa điểm danh".
  */
 export function showSendToGroup(req: SendToGroupRequest): void {
-  window.dispatchEvent(new CustomEvent<SendToGroupRequest>(EVENT, { detail: req }));
+  // Gọi từ trong reducer của useActionState: đẩy sang lượt sau để không cập
+  // nhật component khác giữa lúc React đang render.
+  setTimeout(() => window.dispatchEvent(new CustomEvent<SendToGroupRequest>(EVENT, { detail: req })), 0);
 }
 
 export function SendToGroupHost() {

@@ -233,7 +233,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
     ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
     ws.addRow([
-      "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · B6 học bù = buổi dạy bù (ô tím) · OFF tính tiết = HV vắng không phép (TÍNH tiết) · OFF = HV vắng có phép / dời lịch (KHÔNG tính) · GV vắng = giáo viên miss lớp",
+      `Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · B6 học bù = buổi dạy bù (ô tím) · OFF tính tiết = HV vắng không phép (TÍNH tiết) · OFF = HV vắng có phép / dời lịch (KHÔNG tính) · GV vắng = giáo viên vắng · Vi phạm = buổi điểm danh trễ vượt ${quota} lần/tháng hoặc bù quá 48h (không tính công)`,
     ]);
     const legend = ws.addRow(["", "Vàng: bù trong 48h (không trừ)", "Đỏ: không tính công (quá 48h / vượt hạn mức)", "Cam: chưa gửi group"]);
     legend.getCell(2).fill = solid(FILL.late);
@@ -255,7 +255,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       "",
       "",
       "OFF\n(HV vắng có phép)",
-      "Vi phạm\n(Miss lớp)",
+      `Vi phạm\n(trễ quá ${quota} lần)`,
       "Thành tiền",
     ]);
     const header2 = ws.addRow([
@@ -324,8 +324,10 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       const off = g.rows.filter(
         (r) => (r.status === "student_absent" && !r.counts_as_used) || r.status === "rescheduled"
       ).length;
-      // Vi phạm: điểm danh sai quy định + buổi giáo viên miss lớp (GV vắng).
-      const viol = g.rows.filter((r) => violations.has(r.id) || r.status === "teacher_absent").length;
+      // Vi phạm: chỉ buổi điểm danh trễ KHÔNG được tính công — từ lần thứ
+      // quota+1 trong tháng, hoặc bù quá 48h (ô đỏ). Trễ trong hạn mức (ô vàng)
+      // và chưa gửi group (ô cam) chỉ tô màu, không đếm.
+      const viol = g.rows.filter((r) => violations.get(r.id)?.some((v) => v.level === "severe")).length;
       const money =
         g.rows.filter((r) => isPaidSession(r) && !r.is_trial).reduce((s, r) => s + payForDuration(r.class_rate || rate, r.minutes), 0) +
         trial * TRIAL_SESSION_RATE;

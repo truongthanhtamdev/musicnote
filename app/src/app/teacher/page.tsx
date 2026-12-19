@@ -14,7 +14,7 @@ import {
   movedClassesOn,
   courseByClass,
 } from "@/lib/queries";
-import { addDays, toISODate, todayISO, now } from "@/lib/format";
+import { addDays, formatTimeRange, toISODate, todayISO, now } from "@/lib/format";
 import { ATTENDANCE_STATUS_LABELS, DAY_LABELS, personKey, teacherSees, scheduleStart } from "@/lib/types";
 import { buildBackupMessage } from "@/lib/messenger-backup";
 import MessengerBackupList, { type BackupItem } from "./messenger-backup";
@@ -23,6 +23,7 @@ import { Card, CardHeader, EmptyState, TableShell, Th, btn } from "@/components/
 import RescheduleRow from "@/components/reschedule-row";
 import TodayClassCard from "./today-class-card";
 import MissedCheckinPanel from "./missed-checkin-panel";
+import DoneTodayList, { type DoneTodayItem } from "./done-today-list";
 import { missedRowsForTeacher } from "./missed-rows";
 
 function classEndMinutes(startTime: string, durationMinutes: number): number {
@@ -67,6 +68,21 @@ export default async function TeacherTodayPage() {
   // Số gợi ý cho ô "Buổi thứ mấy": tự nhảy tiếp từ số giáo viên điền lần trước.
   const nextNumbers = nextSessionNumbers(pendingClasses);
   const doneCount = classes.length - pendingClasses.length;
+  // Buổi đã điểm danh hôm nay (cả buổi học bù, lớp linh động): vẫn hiện để
+  // giáo viên bấm "Sửa" ngay tại đây.
+  const doneRows = listAttendance({ teacherId, from: todayStr, to: todayStr }).map(teacherSees);
+  const doneNumbers = sessionNumberMap([...new Set(doneRows.map((a) => a.class_id))]);
+  const doneCourses = courseByClass([...new Set(doneRows.map((a) => a.class_id))]);
+  const doneItems: DoneTodayItem[] = doneRows.map((a) => ({
+    classId: a.class_id,
+    studentName: a.student_name,
+    timeRange: a.class_start_time ? formatTimeRange(a.class_start_time, a.class_duration_minutes ?? 60) : "Linh động",
+    statusLabel: ATTENDANCE_STATUS_LABELS[a.status],
+    sessionNumber: doneNumbers.get(a.id),
+    messengerUrl: a.class_messenger_url ?? null,
+    course: doneCourses.get(a.class_id),
+    existing: a,
+  }));
   const firstName = session!.name.split(" ").pop();
   const pendingReschedules = listRescheduleRequests({ teacherId, status: "pending" }).map(teacherSees);
   const confirmedToday = listConfirmedClassIdsOn(todayStr);
@@ -147,12 +163,7 @@ export default async function TeacherTodayPage() {
           <EmptyState
             icon={<IconCheckCircle className="w-7 h-7" />}
             title="Đã điểm danh xong tất cả lớp hôm nay"
-            description="Cần sửa lại buổi nào thì vào Lịch sử điểm danh."
-            action={
-              <Link href="/teacher/attendance" className={btn.secondary}>
-                Lịch sử điểm danh
-              </Link>
-            }
+            description="Cần sửa lại buổi nào thì bấm Sửa ở danh sách bên dưới."
           />
         </Card>
       ) : (
@@ -182,6 +193,8 @@ export default async function TeacherTodayPage() {
           </ol>
         </section>
       )}
+
+      {doneItems.length > 0 && <DoneTodayList items={doneItems} />}
 
       {backupItems.length > 0 && (
         <Card padded={false} className="border-[#A033FF]/25">
@@ -234,18 +247,7 @@ export default async function TeacherTodayPage() {
         </Card>
       )}
 
-      {doneCount > 0 && pendingClasses.length > 0 && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink-600 flex items-center gap-2">
-            <IconCheckCircle className="w-4.5 h-4.5 text-mint-500" />
-            Đã điểm danh <span className="font-semibold text-ink-900 tabular">{doneCount}</span> lớp
-            hôm nay
-          </p>
-          <Link href="/teacher/attendance" className={btn.secondary}>
-            Xem lại / sửa
-          </Link>
-        </Card>
-      )}
+
     </div>
   );
 }

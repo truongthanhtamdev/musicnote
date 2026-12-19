@@ -1,7 +1,7 @@
 "use client";
 
 import { AbsentChoice } from "@/components/absent-choice";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { markAttendanceAction } from "@/actions/attendance";
 import type { FormState } from "@/actions/teachers";
 import {
@@ -59,13 +59,15 @@ export default function AttendanceForm({
   const defaultStatus = existing?.status || "completed";
   const [status, setStatus] = useState<AttendanceStatus>(defaultStatus);
 
-  // Adjusting state during render (rather than in an effect) avoids an
-  // extra commit-then-rerender pass.
-  const [handledState, setHandledState] = useState(state);
-  if (state !== handledState) {
-    setHandledState(state);
-    if (state.success) onSuccess?.();
-  }
+  // Lưu xong thì báo cho nơi chứa form (đóng ô sửa / modal) — gọi sau khi
+  // render xong, vì cập nhật component cha ngay giữa lúc render là lỗi React.
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  });
+  useEffect(() => {
+    if (state.success) onSuccessRef.current?.();
+  }, [state]);
 
   return (
     <form action={formAction} className="space-y-4">
