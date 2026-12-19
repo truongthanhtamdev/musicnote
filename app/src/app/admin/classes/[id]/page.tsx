@@ -22,7 +22,7 @@ import {
   getTuitionStatusForClasses,
   listStaff,
 } from "@/lib/queries";
-import { LANGUAGE_LABELS, SOURCE_LABELS, childName, facebookGroupName, formatClassSchedule, getSuggestedPackagePrice, parentName } from "@/lib/types";
+import { LANGUAGE_LABELS, SOURCE_LABELS, childName, facebookGroupName, parentKeys, formatClassSchedule, getSuggestedPackagePrice, parentName } from "@/lib/types";
 import { db } from "@/lib/db";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
 import { IconCalendarCheck, IconChevronLeft, SubjectIcon } from "@/components/icons";
@@ -118,11 +118,30 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
     .all(...payIds) as PaymentHistoryRow[];
   const suggestedPrice = progress ? getSuggestedPackagePrice(cls.subject, progress.registered) : null;
   const weeklySlots = listPackageSlots(cls);
-  const siblings = listSiblingClasses(cls)
-    .filter((s) => s.package_id)
+  // Lớp có gói để dùng chung: buổi khác của cùng học viên, hoặc lớp của bé
+  // khác cùng phụ huynh (VD gói Piano 20 buổi chia cho 2 bé). Mỗi gói một dòng.
+  const myParent = new Set(parentKeys(cls));
+  const seenPkg = new Set<number>(cls.package_id ? [cls.package_id] : []);
+  const siblings = [
+    // Trùng tên học viên mà khác phụ huynh (SĐT / tên phụ huynh khác) là hai
+    // khách khác nhau — không gợi ý dùng chung gói.
+    ...listSiblingClasses(cls).filter((s) => {
+      const ks = parentKeys(s);
+      return !ks.length || !myParent.size || ks.some((k) => myParent.has(k));
+    }),
+    ...listClasses().filter((c) => c.id !== cls.id && !c.deleted_at && parentKeys(c).some((k) => myParent.has(k))),
+  ]
+    .filter((s) => s.package_id && !seenPkg.has(s.package_id) && (seenPkg.add(s.package_id), true))
     .map((s) => ({
       id: s.id,
-      label: formatClassSchedule(s),
+      label: [
+        s.student_name !== cls.student_name ? s.student_name : null,
+        s.subject,
+        formatClassSchedule(s),
+        s.teacher_name,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       progress: getPackageProgress(s)!,
     }));
 

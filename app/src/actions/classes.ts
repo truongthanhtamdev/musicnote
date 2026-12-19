@@ -872,9 +872,17 @@ export async function sharePackageAction(classId: number, sourceClassId: number)
     | { package_id: number | null }
     | undefined;
   if (!source?.package_id) return;
-  db.prepare("UPDATE classes SET package_id = ? WHERE id = ?").run(source.package_id, classId);
-  revalidatePath("/admin/classes");
-  revalidatePath(`/admin/classes/${classId}`);
+  // Lớp đang có gói riêng thì cả các buổi trong tuần đang dùng gói đó cùng
+  // chuyển sang gói chung — không để lại buổi lẻ trừ vào gói cũ.
+  const own = db.prepare("SELECT package_id FROM classes WHERE id = ?").get(classId) as { package_id: number | null } | undefined;
+  if (own?.package_id) {
+    db.prepare("UPDATE classes SET package_id = ? WHERE package_id = ?").run(source.package_id, own.package_id);
+  } else {
+    db.prepare("UPDATE classes SET package_id = ? WHERE id = ?").run(source.package_id, classId);
+  }
+  revalidatePath("/admin/classes", "layout");
+  revalidatePath("/admin/packages");
+  revalidatePath("/teacher", "layout");
 }
 
 export async function linkStudentAccountAction(classId: number, studentUserId: number | null) {

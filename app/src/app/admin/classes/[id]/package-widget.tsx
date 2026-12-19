@@ -334,8 +334,8 @@ export default function PackageWidget({
       {siblingsWithPackage.length > 0 && (
         <div className="mt-3 pt-3 border-t border-navy-100">
           <label className="block text-xs text-ink-500 mb-1">
-            Học viên này có lịch học khác đã có gói — dùng chung gói đó (học 2-3 buổi/tuần cùng trừ
-            vào 1 gói):
+            Dùng chung gói với lịch học khác của học viên này, hoặc với bé khác cùng phụ huynh (VD gói
+            Piano 20 buổi chia cho 2 bé) — các buổi cùng trừ vào 1 gói:
           </label>
           <select
             defaultValue=""

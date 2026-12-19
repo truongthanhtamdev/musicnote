@@ -8,8 +8,7 @@ import {
   listPlannedSessions,
   sessionNumberMap,
 } from "@/lib/queries";
-import { childName, classStage, formatClassSchedule, personKey, shortDayLabel, teacherSees, type ClassRow } from "@/lib/types";
-import { foldVietnamese } from "@/lib/format";
+import { childName, classStage, formatClassSchedule, parentKeys, personKey, shortDayLabel, teacherSees, type ClassRow } from "@/lib/types";
 import { PageHeader } from "@/components/ui";
 import { addDays, toISODate, todayISO } from "@/lib/format";
 import StudentList, { type StudentGroup, type StudentTab } from "./student-list";
@@ -159,32 +158,29 @@ export default async function TeacherStudentsPage() {
   // phụ huynh đăng ký thêm lớp khác (bé khác / môn khác / giáo viên khác) —
   // để giáo viên biết mà phối hợp, nhắc học phí cho đúng.
   const others = listClasses().filter((c) => c.status !== "ended" && !c.deleted_at);
-  const phoneKey = (p: string | null | undefined) => {
-    const d = (p || "").replace(/\D/g, "");
-    return d.length >= 8 ? d.slice(-9) : null;
-  };
-  const parentKeys = (c: Pick<ClassRow, "student_phone" | "guardian_name">) =>
-    [phoneKey(c.student_phone) && `p${phoneKey(c.student_phone)}`, c.guardian_name?.trim() && `g${foldVietnamese(c.guardian_name.trim().toLowerCase())}`].filter(
-      (k): k is string => !!k
-    );
   for (const [key, mine] of members) {
     const g = groups.get(key)!;
     const myIds = new Set(mine.map((c) => c.id));
     const pkgs = new Set(mine.map((c) => c.package_id).filter((x): x is number => !!x));
     const pks = new Set(mine.flatMap(parentKeys));
     const co = new Set<string>();
-    const fam = new Set<string>();
+    const fam = new Map<string, Set<string>>();
     for (const o of others) {
       if (myIds.has(o.id)) continue;
       const who = o.teacher_id === teacherId ? "bạn dạy" : o.teacher_name || "chưa xếp GV";
       if (o.package_id && pkgs.has(o.package_id)) {
-        if (o.teacher_id !== teacherId) co.add(`${who} (${formatClassSchedule(o)})`);
+        // Cùng gói: buổi khác do giáo viên khác dạy, hoặc bé khác (anh chị em)
+        // dùng chung gói của phụ huynh.
+        const otherKid = personKey(o) !== personKey(mine[0]);
+        if (otherKid || o.teacher_id !== teacherId)
+          co.add(`${otherKid ? `${o.student_name} · ` : ""}${who} (${formatClassSchedule(o)})`);
       } else if (parentKeys(o).some((k) => pks.has(k))) {
-        fam.add([childName(o) ?? o.student_name, o.subject, who].join(" · "));
+        const fk = `${childName(o) ?? o.student_name} · ${o.subject}`;
+        fam.set(fk, (fam.get(fk) ?? new Set<string>()).add(who));
       }
     }
     g.coTeach = [...co];
-    g.family = [...fam];
+    g.family = [...fam].map(([fk, who]) => `${fk} · ${[...who].join(", ")}`);
   }
 
   // Buổi hẹn của lớp linh động: từ đầu tháng này tới hết tháng sau.

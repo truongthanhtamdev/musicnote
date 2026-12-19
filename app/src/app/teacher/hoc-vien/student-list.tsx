@@ -41,7 +41,7 @@ export interface StudentGroup {
   historyClassId: number;
   /** Lớp mang trạng thái đang hiện — đổi trạng thái thì đổi từ lớp này (kèm các buổi cùng khách). */
   stageClassId: number;
-  /** Cùng gói, buổi khác do giáo viên khác dạy: "Tên GV (lịch)". */
+  /** Cùng gói: buổi do giáo viên khác dạy, hoặc bé khác dùng chung gói — "(Tên bé ·) GV (lịch)". */
   coTeach: string[];
   /** Cùng phụ huynh, lớp khác: "Tên bé · môn · giáo viên". */
   family: string[];
@@ -197,8 +197,8 @@ export default function StudentList({ students, today }: { students: Row[]; toda
                 <div className="rounded-xl bg-navy-50/60 border border-navy-100 px-3 py-2 space-y-1 text-xs text-ink-600">
                   {s.coTeach.length > 0 && (
                     <p>
-                      👥 <b className="text-ink-800">Dạy chung gói với:</b> {s.coTeach.join(" · ")}
-                      <span className="block text-ink-400">Số tiết của gói tính chung cho tất cả giáo viên.</span>
+                      👥 <b className="text-ink-800">Dùng chung gói với:</b> {s.coTeach.join(" · ")}
+                      <span className="block text-ink-400">Số tiết của gói tính chung cho tất cả các buổi này.</span>
                     </p>
                   )}
                   {s.family.length > 0 && (

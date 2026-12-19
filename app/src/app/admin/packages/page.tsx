@@ -303,7 +303,10 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                             {parentName(cls)}
                           </p>
                           <p className="text-xs text-ink-400 tabular">
-                            {childName(cls) ? `HV: ${childName(cls)} · ` : ""}
+                            {(() => {
+                              const kids = [...new Set(slots.map((c) => childName(c)).filter(Boolean))];
+                              return kids.length ? `HV: ${kids.join(", ")} · ` : "";
+                            })()}
                             {slots.map((c) => formatClassSchedule(c)).join(" · ")}
                           </p>
                         </div>

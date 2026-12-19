@@ -1013,6 +1013,16 @@ export function parentName(c: { guardian_name?: string | null; student_name: str
   return (c.guardian_name || "").trim() || c.student_name;
 }
 
+/**
+ * Khoá nhận ra cùng một phụ huynh (nhiều bé / nhiều lớp): số điện thoại khách
+ * (9 số cuối) và tên phụ huynh. Hai lớp trùng một khoá là cùng nhà.
+ */
+export function parentKeys(c: { student_phone?: string | null; guardian_name?: string | null }): string[] {
+  const d = (c.student_phone || "").replace(/\D/g, "");
+  const g = (c.guardian_name || "").trim();
+  return [d.length >= 8 ? `p${d.slice(-9)}` : "", g ? `g${foldVietnamese(g.toLowerCase())}` : ""].filter(Boolean);
+}
+
 /** Tên học viên ghi phụ dưới tên phụ huynh — null khi học viên chính là khách. */
 export function childName(c: { guardian_name?: string | null; student_name: string }): string | null {
   const g = (c.guardian_name || "").trim();
