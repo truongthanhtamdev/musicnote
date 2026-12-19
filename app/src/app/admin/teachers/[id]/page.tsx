@@ -17,7 +17,7 @@ import { formatVND, monthRangeOf, todayISO } from "@/lib/format";
 import { MonthNav } from "@/components/month-nav";
 import { MonthSelect } from "@/components/month-select";
 import { db } from "@/lib/db";
-import { LANGUAGE_LABELS, parseLanguages, parseSubjects, MANAGE_ROLES, TRIAL_SESSION_RATE, isPaidSession, personKey } from "@/lib/types";
+import { LANGUAGE_LABELS, parseLanguages, parseSubjects, MANAGE_ROLES, TRIAL_SESSION_RATE, isPaidSession, personKey, customerGroupKey } from "@/lib/types";
 import { TeacherScheduleGrid } from "@/components/teacher-schedule-grid";
 import TeacherClassList from "./class-list";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
@@ -96,6 +96,10 @@ export default async function TeacherDetailPage({
 
   const busySlots = listBusySlots(teacherId);
   const classes = listClassesForTeacher(teacherId);
+  // Một khách học nhiều buổi/tuần tính là một (đếm khách, không đếm buổi).
+  const customers = [
+    ...classes.filter((c) => !c.merged_into).reduce((m, c) => m.set(customerGroupKey(c), [...(m.get(customerGroupKey(c)) ?? []), c]), new Map<string, typeof classes>()).values(),
+  ];
   // Kỳ xem công: mặc định tháng này, đổi bằng nút tháng trước / tháng này.
   const sp = await searchParams;
   const month = monthRangeOf(todayISO());
@@ -202,11 +206,11 @@ export default async function TeacherDetailPage({
         <Card padded={false}>
           <CardHeader
             title="Lớp đang phụ trách"
-            count={classes.length}
+            count={customers.length}
             icon={<IconClasses className="w-4.5 h-4.5 text-wood-500" />}
             action={
               <span className="text-xs text-ink-500">
-                GV đã rà {classes.filter((c) => c.info_checked_at).length}/{classes.length}
+                GV đã rà {customers.filter((list) => list.some((c) => c.info_checked_at)).length}/{customers.length} khách
               </span>
             }
           />

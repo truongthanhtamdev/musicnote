@@ -1040,6 +1040,22 @@ export function personKey(c: { student_user_id?: number | null; student_name: st
 }
 
 /**
+ * Khoá "một khách": cùng gói học, hoặc (chưa có gói) cùng bé + cùng phụ huynh
+ * + cùng môn. Mọi trang gom buổi theo khách dùng chung khoá này để khớp nhau.
+ */
+export function customerGroupKey(c: {
+  package_id?: number | null;
+  student_user_id?: number | null;
+  student_name: string;
+  guardian_name?: string | null;
+  subject: string;
+}): string {
+  return c.package_id
+    ? `p${c.package_id}`
+    : `${personKey(c)}|${foldVietnamese((c.guardian_name ?? "").trim().toLowerCase())}|${c.subject}`;
+}
+
+/**
  * Nhóm để đếm "buổi thứ mấy": lớp theo gói đếm theo gói; lớp không theo gói
  * đếm chung theo người khách, để khách học nhiều lịch trong tuần vẫn đếm liền.
  */
