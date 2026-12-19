@@ -3,7 +3,7 @@
 import { GroupNameCopy } from "@/components/group-name-copy";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { updateClassAction, deleteClassAction, endWeeklySlotAction } from "@/actions/classes";
+import { updateClassAction, endWeeklySlotAction } from "@/actions/classes";
 import { UsedSessionsEditor } from "@/components/used-sessions-editor";
 import { MonthPlanner } from "@/components/month-planner";
 import AddSlotForm from "./add-slot-form";
@@ -114,7 +114,7 @@ export default function TeacherClassRow({
             {progress && (
               <div className="mt-2 max-w-[220px]">
                 <p className="text-xs text-ink-500 mb-1">
-                  <UsedSessionsEditor progress={progress} size="xs" />
+                  <UsedSessionsEditor progress={progress} size="xs" readOnly />
                   <span
                     className={
                       progress.remaining <= 3 ? "text-coral-600 font-medium" : "text-ink-500"
@@ -363,22 +363,6 @@ export default function TeacherClassRow({
             className={`${btn.secondary} ml-auto`}
           >
             Ngừng lớp (giữ lịch sử)
-          </button>
-          <button
-            type="button"
-            disabled={isDeleting}
-            onClick={() => {
-              if (
-                confirm(
-                  "Xoá hẳn lớp này? Toàn bộ lịch sử điểm danh và tiền công đã chấm của lớp sẽ mất. Nếu học viên chỉ nghỉ buổi này thì bấm Huỷ rồi chọn \"Ngừng lớp\"."
-                )
-              ) {
-                startDeleteTransition(() => deleteClassAction(cls.id));
-              }
-            }}
-            className={btn.danger}
-          >
-            {isDeleting ? "Đang xoá..." : "Xoá hẳn"}
           </button>
         </div>
       </form>

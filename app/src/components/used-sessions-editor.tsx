@@ -9,10 +9,13 @@ export function UsedSessionsEditor({
   progress,
   size = "sm",
   showRevert = true,
+  readOnly = false,
 }: {
   progress: PackageProgress;
   size?: "sm" | "xs";
   showRevert?: boolean;
+  /** Giáo viên chỉ xem số tiết — trung tâm cập nhật. */
+  readOnly?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -53,6 +56,14 @@ export function UsedSessionsEditor({
           Huỷ
         </button>
       </form>
+    );
+  }
+
+  if (readOnly) {
+    return (
+      <span className={`${text} tabular`}>
+        Đã học <span className="font-semibold text-ink-900">{progress.used}</span> / {progress.total} tiết
+      </span>
     );
   }
 

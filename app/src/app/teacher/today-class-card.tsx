@@ -125,7 +125,7 @@ export default function TodayClassCard({
               <div className="mt-2 w-full max-w-[260px]">
                 <div className="flex items-center justify-between text-xs mb-1 gap-2">
                   <span className="text-ink-500">
-                    <UsedSessionsEditor progress={progress} size="xs" />
+                    <UsedSessionsEditor progress={progress} size="xs" readOnly />
                   </span>
                   <span
                     className={`font-semibold tabular shrink-0 ${

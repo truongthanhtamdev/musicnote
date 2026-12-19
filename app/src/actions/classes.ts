@@ -635,13 +635,8 @@ function setTeacherLabel(classId: number, teacherId: number, label: string): num
  * computed count (every completed session since the package started).
  */
 export async function adjustPackageUsedAction(packageId: number, used: number | null) {
-  const session = await assertPackageEditor(packageId, true);
-  if (session.role === "teacher") {
-    const owned = db
-      .prepare("SELECT id FROM classes WHERE package_id = ? AND teacher_id = ?")
-      .get(packageId, session.userId);
-    if (!owned) throw new ForbiddenError("Bạn không phụ trách lớp dùng gói này");
-  }
+  // Số tiết đã học do trung tâm cập nhật — giáo viên không sửa tay.
+  await assertPackageEditor(packageId);
   if (used === null) {
     db.prepare("UPDATE packages SET used_override = NULL, used_override_set_at = NULL WHERE id = ?").run(
       packageId
@@ -1045,7 +1040,8 @@ export async function setClassGroupLinkAction(classId: number, raw: string): Pro
 }
 
 export async function deleteClassAction(classId: number) {
-  const session = await assertRole([...MANAGE_ROLES, "teacher"]);
+  // Xoá lớp / xoá khách do quản lý làm; giáo viên dùng "Ngừng lớp" hay "Bỏ khỏi lịch".
+  const session = await assertRole(MANAGE_ROLES);
   const doomed = getClass(classId);
   const result = db
     .prepare(
@@ -1607,23 +1603,14 @@ export async function mergeClassIntoAction(
   const src = getClass(classId);
   const dst = getClass(targetId);
   if (!src || !dst) return { error: "Không tìm thấy lớp" };
-  // Mọi buổi của khách này — chưa có gói thì nhận theo người + môn (listPackageSlots).
-  // Giáo viên chỉ kéo theo buổi của chính mình (khách trùng tên của giáo viên khác không đụng tới).
-  const mine = (c: ClassRow) => session.role !== "teacher" || c.teacher_id === session.userId;
-  const moving = [
-    ...new Set([...customerClassIds(classId), ...listPackageSlots(src).filter(mine).map((c) => c.id), ...alsoIds]),
-  ];
-  // Giáo viên gộp được khách của chính mình; còn lại là quản lý.
-  const ownAll = (ids: number[]) =>
-    ids.every((id) => (db.prepare("SELECT teacher_id FROM classes WHERE id = ?").get(id) as { teacher_id: number | null } | undefined)?.teacher_id === session.userId);
-  if (session.role === "teacher") {
-    if (!ownAll([...moving, targetId])) return { error: "Chỉ gộp được khách của chính bạn" };
-  } else {
-    if (!MANAGE_ROLES.includes(session.role) || !canEditClass(session, classId) || !canEditClass(session, targetId))
-      return { error: "Chỉ quản lý được gộp lớp" };
-  }
+  // Gộp lớp do quản lý làm trong hồ sơ lớp; giáo viên nhắn quản lý.
+  if (session.role === "teacher") return { error: "Gộp lớp do quản lý làm — nhắn quản lý gộp giúp nhé" };
+  if (!MANAGE_ROLES.includes(session.role) || !canEditClass(session, classId) || !canEditClass(session, targetId))
+    return { error: "Chỉ quản lý được gộp lớp" };
+  // Mọi buổi của khách này — chưa có gói thì nhận theo người + phụ huynh + môn (listPackageSlots).
+  const moving = [...new Set([...customerClassIds(classId), ...listPackageSlots(src).map((c) => c.id), ...alsoIds])];
 
-  const targetIds = [...new Set([...customerClassIds(targetId), ...listPackageSlots(dst).filter(mine).map((c) => c.id)])];
+  const targetIds = [...new Set([...customerClassIds(targetId), ...listPackageSlots(dst).map((c) => c.id)])];
   if (targetIds.some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
 
   // Buổi trùng đúng thứ + giờ với một buổi khách đã có (cùng một lịch bị nhập
@@ -1735,6 +1722,8 @@ async function assertOwnClasses(ids: number[]) {
  */
 export async function softDeleteCustomerAction(ids: number[]): Promise<{ error?: string }> {
   const { session, rows } = await assertOwnClasses(ids);
+  // Xoá khách do quản lý làm; giáo viên chỉ bỏ khỏi lịch.
+  if (session.role === "teacher") return { error: "Xoá khách do quản lý làm — bạn bấm “Bỏ khỏi lịch” rồi nhắn quản lý nhé" };
   const up = db.prepare(
     `UPDATE classes SET deleted_prev_stage = stage, deleted_at = datetime('now'), deleted_by = ?,
             stage = 'not_studying', status = 'ended'
