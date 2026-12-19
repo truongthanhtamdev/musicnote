@@ -36,7 +36,8 @@ export function listPackageRows(): PackageRow[] {
   // "Ngừng" riêng có trạng thái khác nên vẫn tách dòng.
   const rows: PackageRow[] = [];
   const byPackage = new Map<string, PackageRow>();
-  for (const cls of annotateSchedule(listClasses())) {
+  // Buổi trùng thứ + giờ đã ngừng khi gộp lớp (merged_into) không hiện thành dòng riêng.
+  for (const cls of annotateSchedule(listClasses().filter((c) => !c.merged_into))) {
     const key = cls.package_id ? `${cls.package_id}|${cls.stage}` : null;
     const existing = key ? byPackage.get(key) : undefined;
     if (existing) {

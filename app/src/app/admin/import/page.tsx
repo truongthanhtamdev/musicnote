@@ -32,7 +32,7 @@ export default async function ImportPage() {
             &ldquo;Xem trước&rdquo; để soát trước khi ghi.
           </p>
           <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
-            Giáo viên đã rà và sửa thông tin khách ở trang Cập nhật lớp — nhập lại file cũ có thể ghi đè phần giáo viên vừa sửa.
+            Khách giáo viên đã rà ở trang Cập nhật lớp được giữ nguyên khi nhập file (file cũ không ghi đè); khách đã xoá hoặc đã gộp cũng không bị tạo lại. Chỉ khách chưa rà mới cập nhật theo file.
             Tải file mới nhất ở{" "}
             <a href="/admin/dong-bo" className="font-semibold underline">
               GV cập nhật học viên

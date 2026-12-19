@@ -1618,6 +1618,34 @@ export async function mergeClassIntoAction(
 
   if (customerClassIds(targetId).some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
 
+  // Buổi trùng đúng thứ + giờ với một buổi khách đã có (cùng một lịch bị nhập
+  // hai lần): gộp vào thì thẻ có hai lịch giống hệt, lưu bị báo trùng. Ngừng
+  // buổi đó (giữ điểm danh / học phí đã ghi), lịch chỉ còn một.
+  const slotKey = (c: ClassRow) => (c.schedule_type === "fixed" && c.status !== "ended" ? `${c.day_of_week}|${c.start_time}` : "");
+  const taken = new Set(
+    customerClassIds(targetId)
+      .map((id) => getClass(id))
+      .map((c) => (c ? slotKey(c) : ""))
+      .filter(Boolean)
+  );
+  const dupSlots: ClassRow[] = [];
+  for (const id of moving) {
+    const c = getClass(id);
+    const k = c ? slotKey(c) : "";
+    if (!c || !k) continue;
+    if (taken.has(k)) dupSlots.push(c);
+    else taken.add(k);
+  }
+  // Mã HV của thẻ bị gộp nhớ lại làm mã phụ — nhập lại file Excel có mã cũ vẫn khớp khách này.
+  const aliases = [
+    ...new Set(
+      [dst.alias_codes, src.alias_codes, src.code]
+        .flatMap((v) => (v || "").split(","))
+        .map((v) => v.trim().toUpperCase())
+        .filter((v) => v && v !== (dst.code ?? "").toUpperCase())
+    ),
+  ].join(",") || null;
+
   db.transaction(() => {
     // Gói: dùng gói của lớp đích; lớp đích chưa có gói mà lớp này có thì cả
     // khách dùng chung gói của lớp này.
@@ -1654,12 +1682,19 @@ export async function mergeClassIntoAction(
         id
       );
     }
+    const setAlias = db.prepare("UPDATE classes SET alias_codes = ? WHERE id = ?");
+    for (const id of new Set([...moving, ...customerClassIds(targetId)])) setAlias.run(aliases, id);
+    const endDup = db.prepare(
+      "UPDATE classes SET stage = 'not_studying', status = 'ended', paused_until = NULL, merged_into = ? WHERE id = ?"
+    );
+    for (const c of dupSlots) endDup.run(targetId, c.id);
   })();
 
   logAudit(
     session,
     "lop_hoc",
-    `Gộp lớp ${src.student_name} (${formatClassSchedule(src)}) vào khách ${dst.student_name} (${formatClassSchedule(dst)})`
+    `Gộp lớp ${src.student_name} (${formatClassSchedule(src)}) vào khách ${dst.student_name} (${formatClassSchedule(dst)})` +
+      (dupSlots.length ? ` — bỏ ${dupSlots.length} lịch trùng (${dupSlots.map((c) => formatClassSchedule(c)).join(", ")})` : "")
   );
   revalidateClassViews(classId);
   revalidateClassViews(targetId);

@@ -308,19 +308,31 @@ export async function importCenterSheetAction(
   // Khớp theo mã lớp trong bảng ("G2403022"): nhập lại cùng một file thì cập
   // nhật lớp đã có chứ không tạo bản sao. Mã là duy nhất trong bảng nên đủ làm
   // khoá; lớp thêm tay trong hệ thống không có mã nên không bao giờ bị đụng.
-  const existingByCode = new Map<string, { id: number; package_id: number | null }[]>();
-  for (const row of db
-    .prepare("SELECT id, code, package_id, day_of_week, start_time FROM classes WHERE code IS NOT NULL")
-    .all() as {
+  // Mã phụ (alias_codes) là mã của các thẻ giáo viên đã gộp vào khách này.
+  type Existing = {
     id: number;
     code: string;
+    alias_codes: string | null;
     package_id: number | null;
     day_of_week: number;
     start_time: string;
-  }[]) {
-    const list = existingByCode.get(row.code) ?? [];
-    list.push(row);
-    existingByCode.set(row.code, list);
+    info_checked_at: string | null;
+    deleted_at: string | null;
+    merged_into: number | null;
+  };
+  const existingByCode = new Map<string, Existing[]>();
+  for (const row of db
+    .prepare(
+      `SELECT id, code, alias_codes, package_id, day_of_week, start_time, info_checked_at, deleted_at, merged_into
+         FROM classes WHERE code IS NOT NULL OR alias_codes IS NOT NULL`
+    )
+    .all() as Existing[]) {
+    const codes = new Set([row.code, ...(row.alias_codes || "").split(",")].map((v) => (v || "").trim().toUpperCase()).filter(Boolean));
+    for (const code of codes) {
+      const list = existingByCode.get(code) ?? [];
+      list.push(row);
+      existingByCode.set(code, list);
+    }
   }
   const existingSlotKeys = new Set(
     (
@@ -336,6 +348,8 @@ export async function importCenterSheetAction(
   let slotsAdded = 0;
   let slotCount = 0;
   let packageCount = 0;
+  let reviewedSkipped = 0;
+  let removedSkipped = 0;
   const stageCounts = new Map<string, number>();
 
   const write = db.transaction(() => {
@@ -362,11 +376,23 @@ export async function importCenterSheetAction(
       const info = classStage(row.stage);
       stageCounts.set(info.label, (stageCounts.get(info.label) ?? 0) + 1);
       const teacherId = teacherIdByRow.get(row.rowNumber) ?? null;
-      const existing = row.code ? (existingByCode.get(row.code) ?? []) : [];
+      const existing = row.code ? (existingByCode.get(row.code.trim().toUpperCase()) ?? []) : [];
+      // Giáo viên đã rà khách này ở trang Cập nhật lớp → thông tin trong hệ
+      // thống là bản đúng, file cũ không ghi đè (tên, lịch, gói, trạng thái).
+      if (existing.some((c) => c.info_checked_at)) {
+        reviewedSkipped++;
+        continue;
+      }
+      // Khách đã bị xoá / mọi buổi đã gộp sang khách khác: không tạo lại.
+      const live = existing.filter((c) => !c.deleted_at && !c.merged_into);
+      if (existing.length > 0 && live.length === 0) {
+        removedSkipped++;
+        continue;
+      }
 
       // Gói học: lớp đã có thì cập nhật đúng gói đang dùng, không tạo gói mới —
       // nếu không mỗi lần nhập lại là một gói mồ côi và tiến độ tiết reset.
-      let packageId: number | null = existing.find((c) => c.package_id)?.package_id ?? null;
+      let packageId: number | null = live.find((c) => c.package_id)?.package_id ?? null;
       if (row.registeredSessions) {
         packageCount++;
         if (!dryRun) {
@@ -390,12 +416,12 @@ export async function importCenterSheetAction(
         }
       }
 
-      if (existing.length > 0) {
+      if (live.length > 0) {
         // Đã nhập lần trước: cập nhật thông tin, và chỉ thêm buổi nào chưa có.
-        updatedCount += existing.length;
-        classCount += existing.length;
+        updatedCount += live.length;
+        classCount += live.length;
         if (!dryRun) {
-          for (const c of existing) {
+          for (const c of live) {
             updateClass.run(
               row.studentName,
               row.guardianName,
@@ -413,7 +439,8 @@ export async function importCenterSheetAction(
         for (const slot of row.slots) {
           slotCount++;
           const key = `${row.code}|${slot.dayOfWeek}|${slot.startTime}`;
-          if (existingSlotKeys.has(key)) continue;
+          // Buổi đã có (kể cả buổi trùng đã ngừng khi gộp, hay khớp qua mã phụ) thì không thêm lại.
+          if (existingSlotKeys.has(key) || existing.some((c) => c.day_of_week === slot.dayOfWeek && c.start_time === slot.startTime)) continue;
           existingSlotKeys.add(key);
           slotsAdded++;
           classCount++;
@@ -471,19 +498,15 @@ export async function importCenterSheetAction(
     revalidatePath("/admin/packages");
   }
 
-  if (!dryRun) {
-    logAudit(
-      session,
-      "he_thong",
-      `Nhập file Excel trung tâm: ${createdCount} lớp mới, ${updatedCount} lớp cập nhật`
-    );
-  }
-
   const changes =
-    updatedCount > 0
+    (updatedCount > 0
       ? `${createdCount} lớp mới, ${updatedCount} lớp cập nhật` +
         (slotsAdded > 0 ? `, ${slotsAdded} buổi thêm mới` : "")
-      : `${createdCount} lớp mới`;
+      : `${createdCount} lớp mới`) +
+    (reviewedSkipped > 0 ? `; giữ nguyên ${reviewedSkipped} khách giáo viên đã rà` : "") +
+    (removedSkipped > 0 ? `; bỏ qua ${removedSkipped} khách đã xoá / đã gộp` : "");
+
+  if (!dryRun) logAudit(session, "he_thong", `Nhập file Excel trung tâm: ${changes}`);
 
   return {
     summary: dryRun

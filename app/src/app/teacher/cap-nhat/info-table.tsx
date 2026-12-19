@@ -45,7 +45,8 @@ type Other = { mainId: number; ids: number[]; label: string; dupe: boolean };
 /** Hai thẻ cùng môn, cùng mã HV hoặc cùng tên khách → nhiều khả năng là một khách bị ghi thành hai lớp. */
 function sameCustomer(a: InfoRow, b: InfoRow): boolean {
   if (a.subject !== b.subject) return false;
-  if (a.code && b.code) return a.code.trim().toUpperCase() === b.code.trim().toUpperCase();
+  // Trùng mã HV, hoặc trùng tên (file cũ hay ghi mỗi buổi một mã khác nhau cho cùng một khách).
+  if (a.code && b.code && a.code.trim().toUpperCase() === b.code.trim().toUpperCase()) return true;
   const name = (r: InfoRow) => foldVietnamese(`${r.customer}|${r.child ?? ""}`.toLowerCase().replace(/\s+/g, " ").trim());
   return name(a) === name(b);
 }

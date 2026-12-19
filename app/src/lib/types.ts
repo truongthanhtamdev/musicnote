@@ -162,6 +162,10 @@ export interface ClassRow {
   customer_channel_note?: string | null;
   /** Khách đang ở nước nào (Việt Nam, Mỹ, Úc…). */
   country?: string | null;
+  /** Mã HV cũ của các thẻ đã gộp vào khách này, cách nhau dấu phẩy. */
+  alias_codes?: string | null;
+  /** Buổi trùng thứ + giờ bị ngừng khi gộp vào lớp này. */
+  merged_into?: number | null;
 }
 
 /** Các nước hay gặp, gợi ý sẵn trong ô Quốc gia (gõ nước khác vẫn được). */
