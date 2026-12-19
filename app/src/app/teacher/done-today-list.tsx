@@ -20,7 +20,7 @@ export interface DoneTodayItem {
 
 /**
  * Lớp đã điểm danh hôm nay — vẫn hiện ngay ở trang Hôm nay để giáo viên bấm
- * "Sửa" khi lỡ ghi sai (giáo viên tự sửa được trong ngày).
+ * "Sửa" khi lỡ ghi sai.
  */
 export default function DoneTodayList({ items }: { items: DoneTodayItem[] }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -57,7 +57,7 @@ export default function DoneTodayList({ items }: { items: DoneTodayItem[] }) {
         ))}
       </ul>
       <p className="px-4 sm:px-5 py-2.5 border-t border-navy-100 text-xs text-ink-400">
-        Bạn tự sửa được trong ngày (lớp khuya tới 12h trưa hôm sau). Qua ngày thì nhắn quản lý sửa giúp.
+        Ghi sai thì bấm Sửa. Buổi đã qua ngày vẫn sửa / xoá được ở trang Lịch sử điểm danh.
       </p>
 
       <Modal

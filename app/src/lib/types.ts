@@ -629,6 +629,8 @@ export interface AttendanceRow {
   late_checkin: number;
   /** Mã trong link chấm sao gửi cho khách; chỉ buổi "Đã dạy" mới dùng tới. */
   rating_token: string | null;
+  /** Lần cuối giáo viên tự sửa buổi này sau ngày học (giờ UTC của SQLite). */
+  teacher_edited_at?: string | null;
   created_at: string;
 }
 

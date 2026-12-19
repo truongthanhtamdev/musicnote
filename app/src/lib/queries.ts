@@ -2953,3 +2953,23 @@ export function courseByClass(classIds: number[]): Map<number, number> {
   for (const r of rows) if (r.course) map.set(r.classId, r.course);
   return map;
 }
+
+/**
+ * Giáo viên tự sửa / xoá điểm danh của mình sau ngày học. Trả về null nếu
+ * được sửa, hoặc lý do bị khoá: buổi từ tháng trước nữa (công đã chốt), hay
+ * giáo viên đã bấm "Công đúng" cho tháng của buổi đó. Trong ngày học thì
+ * teacherCanEditAttendance (lib/format) luôn cho sửa, không cần hỏi hàm này.
+ */
+export function teacherAttendanceLock(teacherId: number, sessionDate: string): string | null {
+  const period = sessionDate.slice(0, 7);
+  const label = `${period.slice(5, 7)}/${period.slice(0, 4)}`;
+  const t = now();
+  const prev = new Date(t.getFullYear(), t.getMonth() - 1, 1);
+  const prevPeriod = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+  if (period < prevPeriod) return `Buổi tháng ${label} đã chốt công — nhắn quản lý để sửa giúp.`;
+  const conf = db
+    .prepare("SELECT status FROM payroll_confirmations WHERE teacher_id = ? AND period = ? ORDER BY id DESC LIMIT 1")
+    .get(teacherId, period) as { status: string } | undefined;
+  if (conf?.status === "ok") return `Bạn đã xác nhận Công đúng tháng ${label} — nhắn quản lý để sửa giúp.`;
+  return null;
+}

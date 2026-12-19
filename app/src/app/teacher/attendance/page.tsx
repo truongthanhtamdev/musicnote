@@ -10,6 +10,7 @@ import {
   nextSessionNumbers,
   getLateCheckinQuota,
   courseByClass,
+  teacherAttendanceLock,
 } from "@/lib/queries";
 import { addDays, now, teacherCanEditAttendance, toISODate, todayISO } from "@/lib/format";
 import { formatClassSchedule, CLASS_STATUS_LABELS, teacherSees } from "@/lib/types";
@@ -76,6 +77,14 @@ export default async function TeacherAttendanceHistoryPage({
     ? (rows[0]?.student_name ?? (filteredClass && teacherSees(filteredClass).student_name))
     : null;
 
+  // Cùng tháng thì cùng một lý do khoá — hỏi DB một lần mỗi tháng.
+  const locks = new Map<string, string | null>();
+  const lockOf = (date: string) => {
+    const k = date.slice(0, 7);
+    if (!locks.has(k)) locks.set(k, teacherAttendanceLock(session!.userId, date));
+    return locks.get(k)!;
+  };
+
   const missedRows = missedRowsForTeacher(session!.userId);
   const taught = rows.filter((r) => r.status === "completed").length;
   const trials = rows.filter((r) => r.is_trial).length;
@@ -94,7 +103,7 @@ export default async function TeacherAttendanceHistoryPage({
               </Link>
             </>
           ) : (
-            "Toàn bộ buổi bạn đã ghi nhận, kể cả buổi học bù và buổi học thử. Bạn tự sửa được điểm danh trong ngày (lớp khuya tới 12h trưa hôm sau); qua ngày thì nhắn quản lý sửa giúp."
+            "Toàn bộ buổi bạn đã ghi nhận, kể cả buổi học bù và buổi học thử. Ghi sai thì bấm Sửa (đổi trạng thái, số buổi, nội dung) hoặc Xoá buổi điểm danh nhầm. Buổi đã qua ngày vẫn sửa được tới khi bạn xác nhận Công đúng của tháng đó; sửa sau ngày học thì quản lý sẽ thấy dấu “GV sửa lại”."
           )
         }
         action={<MakeupAttendanceForm classes={myClasses} preselect={sp.bu ? Number(sp.bu) : undefined} />}
@@ -172,10 +181,14 @@ export default async function TeacherAttendanceHistoryPage({
                   row={a}
                   sessionNumber={sessionNumbers.get(a.id)}
                   late={lates.get(a.id)}
-                  editable={teacherCanEditAttendance(a.session_date, a.created_at, {
-                    start_time: a.class_start_time,
-                    duration_minutes: a.class_duration_minutes,
-                  })}
+                  lockReason={
+                    teacherCanEditAttendance(a.session_date, a.created_at, {
+                      start_time: a.class_start_time,
+                      duration_minutes: a.class_duration_minutes,
+                    })
+                      ? null
+                      : lockOf(a.session_date)
+                  }
                 />
               ))}
             </tbody>

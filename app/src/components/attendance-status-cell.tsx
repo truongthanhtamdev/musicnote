@@ -2,6 +2,10 @@ import { ATTENDANCE_STATUS_LABELS, hasRescheduleInfo, type AttendanceRow } from 
 import { StatusChip, type ChipTone } from "./ui";
 import { IconAlert, IconCheckCircle } from "./icons";
 import { lateLabel, type LateVerdict } from "@/lib/late-label";
+import { localFromSqlUtc } from "@/lib/format";
+
+/** "2026-12-19 08:51" → "19/12 08:51" */
+const dm = (local: string) => `${local.slice(8, 10)}/${local.slice(5, 7)} ${local.slice(11, 16)}`;
 
 const STATUS_TONE: Record<string, ChipTone> = {
   completed: "mint",
@@ -18,7 +22,7 @@ export function AttendanceStatusCell({
 }: {
   row: Pick<
     AttendanceRow,
-    "status" | "is_trial" | "rescheduled_to_date" | "rescheduled_to_time" | "counts_as_used"
+    "status" | "is_trial" | "rescheduled_to_date" | "rescheduled_to_time" | "counts_as_used" | "teacher_edited_at"
   >;
   /** Buổi thứ mấy của học viên, tính từ sessionNumberMap(). */
   sessionNumber?: number;
@@ -47,6 +51,12 @@ export function AttendanceStatusCell({
       ) : sessionNumber !== undefined ? (
         <StatusChip tone="navy">Buổi {sessionNumber}</StatusChip>
       ) : null}
+
+      {row.teacher_edited_at && (
+        <span className="basis-full text-[11px] font-semibold text-amber-700" title="Giáo viên tự sửa lại sau ngày học — xem chi tiết ở Nhật ký">
+          ✎ GV sửa lại {dm(localFromSqlUtc(row.teacher_edited_at))}
+        </span>
+      )}
 
       {late && (
         <span

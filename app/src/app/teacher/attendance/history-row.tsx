@@ -1,7 +1,10 @@
 "use client";
 
 import type { LateVerdict } from "@/lib/late-label";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { deleteAttendanceAction } from "@/actions/attendance";
+import { vnDate } from "@/lib/format";
 import AttendanceForm from "../attendance-form";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
 import { Avatar, btn, inlineAction } from "@/components/ui";
@@ -16,16 +19,30 @@ export default function TeacherAttendanceHistoryRow({
   row,
   sessionNumber,
   late,
-  editable = true,
+  lockReason = null,
 }: {
   row: AttendanceRow & { student_name: string; class_messenger_url?: string | null };
-  /** Giáo viên chỉ tự sửa trong ngày; qua ngày thì khoá, nhờ quản lý sửa. */
-  editable?: boolean;
+  /** Lý do không tự sửa được nữa (tháng đã chốt công); null = được sửa / xoá. */
+  lockReason?: string | null;
   /** Buổi thứ mấy của học viên trong gói học. */
   sessionNumber?: number;
   late?: LateVerdict;
 }) {
   const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const remove = () => {
+    if (!confirm(`Xoá buổi điểm danh ngày ${vnDate(row.session_date)} của ${row.student_name}? Chỉ xoá khi điểm danh nhầm (nhầm lớp, nhầm ngày, bị trùng).`)) return;
+    startTransition(async () => {
+      const res = await deleteAttendanceAction(row.id);
+      if (res.error) setError(res.error);
+      else {
+        setEditing(false);
+        router.refresh();
+      }
+    });
+  };
 
   if (editing) {
     return (
@@ -48,9 +65,20 @@ export default function TeacherAttendanceHistoryRow({
               studentName={row.student_name}
               onSuccess={() => setEditing(false)}
             />
-            <button type="button" onClick={() => setEditing(false)} className={`${btn.ghost} mt-2`}>
-              Đóng
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setEditing(false)} className={btn.ghost}>
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={remove}
+                className="ml-auto rounded-lg border border-coral-100 bg-white px-3 py-1.5 text-xs font-semibold text-coral-600 hover:bg-coral-50 disabled:opacity-60"
+              >
+                {pending ? "Đang xoá..." : "🗑 Xoá buổi điểm danh nhầm"}
+              </button>
+            </div>
+            {error && <p className="mt-1 text-xs text-coral-700">{error}</p>}
           </div>
         </td>
       </tr>
@@ -90,7 +118,7 @@ export default function TeacherAttendanceHistoryRow({
         </span>
       </td>
       <td className="px-2.5 sm:px-4 py-3 text-right">
-        {editable ? (
+        {!lockReason ? (
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -99,7 +127,7 @@ export default function TeacherAttendanceHistoryRow({
             Sửa
           </button>
         ) : (
-          <span className="text-xs text-ink-400 whitespace-nowrap" title="Đã qua ngày — nhắn quản lý nếu cần sửa">
+          <span className="text-xs text-ink-400 whitespace-nowrap" title={lockReason}>
             🔒 Đã khoá
           </span>
         )}

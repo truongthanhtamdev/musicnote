@@ -13,6 +13,7 @@ import {
   getClass,
   sessionNumberMap,
   sessionPoolClassIds,
+  teacherAttendanceLock,
 } from "@/lib/queries";
 import {
   ATTENDANCE_STATUS_LABELS,
@@ -144,14 +145,13 @@ export async function markAttendanceAction(
   const existing = getAttendance(classId, sessionDate);
   const nowStr = nowHHMM();
 
-  // Giáo viên chỉ tự sửa điểm danh trong ngày (lib/format.ts); qua ngày thì
-  // quản lý sửa ở trang Điểm danh của quản trị.
-  if (
-    existing &&
-    session.role === "teacher" &&
-    !teacherCanEditAttendance(existing.session_date, existing.created_at, owned)
-  ) {
-    return { error: "Buổi này đã qua ngày nên không tự sửa được nữa — nhắn quản lý để sửa giúp." };
+  // Trong ngày học giáo viên sửa thoải mái (lib/format.ts). Qua ngày vẫn tự
+  // sửa được tới khi chốt công tháng đó, nhưng buổi bị đánh dấu "GV sửa lại"
+  // và ghi nhật ký để quản lý soát.
+  const lateEdit = !!existing && !teacherCanEditAttendance(existing.session_date, existing.created_at, owned);
+  if (existing && lateEdit) {
+    const lock = teacherAttendanceLock(session.userId, existing.session_date);
+    if (lock) return { error: lock };
   }
 
   if (existing) {
@@ -175,6 +175,17 @@ export async function markAttendanceAction(
       // Ô tick học thử quyết định; form cũ không có ô thì theo "buổi thứ 0".
       const trial = statedTrial !== null ? statedTrial : statedSessionNumber === 0;
       db.prepare("UPDATE attendance SET is_trial = ? WHERE id = ?").run(trial ? 1 : 0, existing.id);
+    }
+    if (lateEdit) {
+      db.prepare("UPDATE attendance SET teacher_edited_at = datetime('now') WHERE id = ?").run(existing.id);
+      const cls = getClass(classId);
+      logAudit(
+        session,
+        "diem_danh",
+        `GV sửa lại điểm danh ngày ${existing.session_date} của ${cls?.student_name ?? `lớp #${classId}`}: ` +
+          `"${ATTENDANCE_STATUS_LABELS[existing.status]}" → "${ATTENDANCE_STATUS_LABELS[status]}"` +
+          (statedSessionNumber !== null ? ` · buổi thứ ${statedSessionNumber}` : "")
+      );
     }
   } else {
     // Một khách bị nhập thành hai lớp trùng giờ (lớp học thử + lớp khoá, hay
@@ -418,14 +429,25 @@ export async function confirmMessengerBackupAction(classId: number, sessionDate:
  * không thì xoá xong gói học vẫn đếm thừa đúng buổi vừa gỡ.
  */
 export async function deleteAttendanceAction(id: number): Promise<{ error?: string }> {
-  const session = await assertRole(MANAGE_ROLES);
+  const session = await assertRole(["teacher", ...MANAGE_ROLES]);
   const row = db
-    .prepare("SELECT id, class_id, session_date, status, is_trial, counts_as_used, created_at FROM attendance WHERE id = ?")
+    .prepare("SELECT id, class_id, teacher_id, session_date, status, is_trial, counts_as_used, created_at FROM attendance WHERE id = ?")
     .get(id) as
-    | { id: number; class_id: number; session_date: string; status: string; is_trial: number; counts_as_used: number; created_at: string }
+    | { id: number; class_id: number; teacher_id: number; session_date: string; status: string; is_trial: number; counts_as_used: number; created_at: string }
     | undefined;
   if (!row) return { error: "Không tìm thấy buổi điểm danh này" };
   const cls = getClass(row.class_id);
+  // Giáo viên xoá buổi điểm danh nhầm của chính mình (nhầm lớp, nhầm ngày) —
+  // cùng mốc như khi tự sửa: trong ngày, hoặc tháng chưa chốt công.
+  if (session.role === "teacher") {
+    if (row.teacher_id !== session.userId || cls?.teacher_id !== session.userId) {
+      return { error: "Bạn không phụ trách buổi này" };
+    }
+    if (!teacherCanEditAttendance(row.session_date, row.created_at, cls)) {
+      const lock = teacherAttendanceLock(session.userId, row.session_date);
+      if (lock) return { error: lock };
+    }
+  }
 
   const counted = !row.is_trial && (row.status === "completed" || row.counts_as_used);
   db.transaction(() => {
@@ -451,7 +473,7 @@ export async function deleteAttendanceAction(id: number): Promise<{ error?: stri
   logAudit(
     session,
     "diem_danh",
-    `Xoá điểm danh ngày ${row.session_date} của ${cls?.student_name ?? `lớp #${row.class_id}`}` +
+    `${session.role === "teacher" ? "GV x" : "X"}oá điểm danh ngày ${row.session_date} của ${cls?.student_name ?? `lớp #${row.class_id}`}` +
       ` (${ATTENDANCE_STATUS_LABELS[row.status as AttendanceStatus] ?? row.status})`
   );
   revalidatePath("/admin/attendance");

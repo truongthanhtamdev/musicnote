@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   mergeClassIntoAction,
   restoreCustomerAction,
@@ -53,6 +54,12 @@ export function CustomerActions({
   return (
     <div className="border-t border-navy-100 pt-2.5 space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
+        <Link
+          href={`/teacher/attendance?classId=${mainId}`}
+          className={`${btn} border-navy-200 bg-white text-ink-700 hover:bg-ivory-100`}
+        >
+          📋 Xem / sửa điểm danh
+        </Link>
         {!paused && (
           <button
             type="button"
