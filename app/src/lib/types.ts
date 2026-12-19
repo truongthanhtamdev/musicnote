@@ -1056,6 +1056,24 @@ export function customerGroupKey(c: {
 }
 
 /**
+ * Khoá "một phụ huynh" (người đóng tiền): tên phụ huynh, không có thì số điện
+ * thoại, không có nữa thì chính khách đó. Một phụ huynh nhiều bé gom một khối.
+ */
+export function familyKey(c: {
+  package_id?: number | null;
+  student_user_id?: number | null;
+  student_name: string;
+  guardian_name?: string | null;
+  student_phone?: string | null;
+  subject: string;
+}): string {
+  const g = (c.guardian_name ?? "").trim();
+  if (g && g !== c.student_name.trim()) return `g${foldVietnamese(g.toLowerCase())}`;
+  const phone = (c.student_phone || "").replace(/\D/g, "");
+  return phone.length >= 8 ? `p${phone.slice(-9)}` : customerGroupKey(c);
+}
+
+/**
  * Nhóm để đếm "buổi thứ mấy": lớp theo gói đếm theo gói; lớp không theo gói
  * đếm chung theo người khách, để khách học nhiều lịch trong tuần vẫn đếm liền.
  */

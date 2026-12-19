@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { customerGroupKey, DAY_ORDER, formatClassSchedule, type ClassRow } from "@/lib/types";
+import { customerGroupKey, DAY_ORDER, familyKey, formatClassSchedule, type ClassRow } from "@/lib/types";
 import { IconSearch } from "@/components/icons";
 import { EmptyState, field } from "@/components/ui";
 import { IconClasses } from "@/components/icons";
@@ -33,16 +33,30 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
     );
   }, [classes]);
 
+  // Một phụ huynh có nhiều bé (mỗi bé gói / lịch riêng) gom thành một khối —
+  // quản lý theo khách là người đóng tiền. Khoá: tên phụ huynh, không có thì số
+  // điện thoại, không có nữa thì chính khách đó.
+  const families = useMemo(() => {
+    const map = new Map<string, ClassRow[][]>();
+    for (const list of customers) {
+      const k = familyKey(list.find((x) => x.guardian_name?.trim()) ?? list[0]);
+      map.set(k, [...(map.get(k) ?? []), list]);
+    }
+    return [...map.values()];
+  }, [customers]);
+
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return customers;
-    return customers.filter((list) =>
-      [list[0].student_name, list[0].guardian_name ?? "", list[0].subject, ...list.map(formatClassSchedule)]
+    if (!needle) return families;
+    return families.filter((fam) =>
+      fam
+        .flat()
+        .flatMap((c) => [c.student_name, c.guardian_name ?? "", c.subject, formatClassSchedule(c)])
         .join(" ")
         .toLowerCase()
         .includes(needle)
     );
-  }, [customers, q]);
+  }, [families, q]);
 
   return (
     <>
@@ -68,46 +82,53 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
         />
       ) : (
         <ul className="divide-y divide-navy-100 max-h-80 overflow-y-auto scroll-thin">
-          {rows.map((list) => {
-            const c = list[0];
-            const fixedAt = list.some((x) => x.schedule_fixed_at);
-            const live = list.filter((x) => x.status !== "ended");
+          {rows.map((fam) => {
+            const all = fam.flat();
+            const head = all.find((x) => x.guardian_name?.trim()) ?? all[0];
+            const parent = head.guardian_name?.trim() && head.guardian_name.trim() !== head.student_name.trim() ? head.guardian_name.trim() : null;
+            const fixedAt = all.some((x) => x.schedule_fixed_at);
+            const kids = [...new Set(all.map((x) => x.student_name))];
             return (
               <li
-                key={c.id}
-                className={`px-5 py-2 flex items-center gap-2 text-sm transition ${
+                key={head.id}
+                className={`px-5 py-2 flex items-start gap-2 text-sm transition ${
                   fixedAt ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
                 }`}
                 title={fixedAt ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
               >
-                <Link href={`/admin/classes/${c.id}`} className="min-w-0 flex-1 font-medium text-ink-900 truncate hover:underline">
+                <div className="min-w-0 flex-1">
                   {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
-                  {c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? (
-                    <>
-                      PH {c.guardian_name}
-                      <span className="font-normal text-ink-500"> · {c.student_name}</span>
-                    </>
-                  ) : (
-                    c.student_name
+                  <Link href={`/admin/classes/${fam[0][0].id}`} className="font-medium text-ink-900 hover:underline">
+                    {parent ? `PH ${parent}` : head.student_name}
+                    {parent && fam.length === 1 && <span className="font-normal text-ink-500"> · {kids.join(", ")}</span>}
+                  </Link>
+                  {fam.length > 1 && <span className="ml-1.5 text-[11px] font-semibold text-wood-700">{kids.length} bé · {fam.length} lớp</span>}
+                  {fam.length === 1 && liveOf(fam[0]).length > 1 && (
+                    <span className="ml-1.5 text-[11px] font-semibold text-navy-600">{liveOf(fam[0]).length} buổi/tuần</span>
                   )}
-                  {live.length > 1 && <span className="ml-1.5 text-[11px] font-semibold text-navy-600">{live.length} buổi/tuần</span>}
                   {fixedAt && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
-                </Link>
+                  {fam.length > 1 && (
+                    <ul className="mt-1 space-y-1 border-l-2 border-wood-200 pl-2.5">
+                      {fam.map((list) => (
+                        <li key={list[0].id} className="flex items-start gap-2 text-[13px]">
+                          <Link href={`/admin/classes/${list[0].id}`} className="min-w-0 flex-1 text-ink-800 hover:underline">
+                            {[...new Set(list.map((x) => x.student_name))].join(", ")}
+                            <span className="text-ink-500"> · {list[0].subject}</span>
+                            {liveOf(list).length > 1 && (
+                              <span className="ml-1 text-[11px] font-semibold text-navy-600">{liveOf(list).length} buổi/tuần</span>
+                            )}
+                          </Link>
+                          <Schedules list={list} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 <GroupLinkChips
-                  groupUrl={list.find((x) => x.messenger_url)?.messenger_url}
-                  facebookUrl={list.find((x) => x.facebook_url)?.facebook_url}
+                  groupUrl={all.find((x) => x.messenger_url)?.messenger_url}
+                  facebookUrl={all.find((x) => x.facebook_url)?.facebook_url}
                 />
-                <span className="text-ink-500 tabular shrink-0 text-right">
-                  {list.map((x) => (
-                    <span
-                      key={x.id}
-                      className={`block ${x.status === "ended" ? "line-through text-ink-300" : ""}`}
-                      title={x.status === "ended" ? "Buổi đã ngừng" : undefined}
-                    >
-                      {formatClassSchedule(x)}
-                    </span>
-                  ))}
-                </span>
+                {fam.length === 1 && <Schedules list={fam[0]} />}
               </li>
             );
           })}
@@ -116,9 +137,28 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
 
       {q && rows.length > 0 && (
         <p className="px-5 py-2 text-xs text-ink-400 border-t border-navy-100">
-          {rows.length}/{customers.length} khách khớp với &ldquo;{q}&rdquo;
+          {rows.length}/{families.length} khách khớp với &ldquo;{q}&rdquo;
         </p>
       )}
     </>
+  );
+}
+
+const liveOf = (list: ClassRow[]) => list.filter((x) => x.status !== "ended");
+
+/** Lịch các buổi của một lớp; buổi đã ngừng gạch ngang. */
+function Schedules({ list }: { list: ClassRow[] }) {
+  return (
+    <span className="text-ink-500 tabular shrink-0 text-right">
+      {list.map((x) => (
+        <span
+          key={x.id}
+          className={`block ${x.status === "ended" ? "line-through text-ink-300" : ""}`}
+          title={x.status === "ended" ? "Buổi đã ngừng" : undefined}
+        >
+          {formatClassSchedule(x)}
+        </span>
+      ))}
+    </span>
   );
 }
