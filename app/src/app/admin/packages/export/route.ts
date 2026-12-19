@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
         cell(cls.student_phone),
         cell(cls.facebook_url),
         cell(cls.subject),
-        cell(cls.teacher_name || "Chưa xếp GV"),
+        cell([...new Set(slots.map((c) => c.teacher_name).filter(Boolean))].join(", ") || "Chưa xếp GV"),
         cell(slots.map((c) => formatClassSchedule(c)).join(" · ")),
         progress ? progress.courseCount || 1 : "",
         progress ? progress.total : cell("Chưa có gói"),

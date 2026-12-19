@@ -319,7 +319,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                       </span>
                     </td>
                     <td className="px-3 py-3 text-ink-700 whitespace-nowrap">
-                      {cls.teacher_name || <span className="text-amber-700">Chưa xếp GV</span>}
+                      {[...new Set(slots.map((c) => c.teacher_name).filter(Boolean))].join(", ") || (
+                        <span className="text-amber-700">Chưa xếp GV</span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-center">
                       {progress ? (

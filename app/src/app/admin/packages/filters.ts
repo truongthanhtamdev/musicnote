@@ -59,7 +59,7 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
   const q = (sp.q || "").trim().toLowerCase();
 
   return rows
-    .filter(({ cls, progress }) => {
+    .filter(({ cls, progress, slots }) => {
       // Tick DONE xong thì ẩn khỏi danh sách; bấm "Đã DONE" mới xem lại.
       if (sp.done ? cls.stage !== "done" : cls.stage === "done") return false;
       if (!sp.done && !sp.stage && (wantsNoPackage ? progress !== null : progress === null)) return false;
@@ -72,7 +72,7 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
       }
       if (sp.stage && cls.stage !== sp.stage) return false;
       if (sp.subject && cls.subject !== sp.subject) return false;
-      if (sp.teacherId && String(cls.teacher_id ?? "") !== sp.teacherId) return false;
+      if (sp.teacherId && !slots.some((c) => String(c.teacher_id ?? "") === sp.teacherId)) return false;
       if (!progress) return true;
       if (sp.pkg && !wantsNoPackage && String(progress.total) !== sp.pkg) return false;
       if (sp.remaining && progress.remaining > Number(sp.remaining)) return false;

@@ -3,11 +3,13 @@ import { db } from "@/lib/db";
 import {
   annotateSchedule,
   getPackageProgressForClasses,
+  listClasses,
   listClassesForTeacher,
   listPlannedSessions,
   sessionNumberMap,
 } from "@/lib/queries";
-import { classStage, formatClassSchedule, personKey, shortDayLabel, teacherSees } from "@/lib/types";
+import { childName, classStage, formatClassSchedule, personKey, shortDayLabel, teacherSees, type ClassRow } from "@/lib/types";
+import { foldVietnamese } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
 import { addDays, toISODate, todayISO } from "@/lib/format";
 import StudentList, { type StudentGroup, type StudentTab } from "./student-list";
@@ -68,6 +70,7 @@ export default async function TeacherStudentsPage() {
   const trialOnly = new Map<string, { trialStage: boolean; trials: number; regular: number }>();
 
   const groups = new Map<string, StudentGroup>();
+  const members = new Map<string, ClassRow[]>();
   for (const raw of classes) {
     const key = `${personKey(raw)}|${raw.subject}`;
     const c = teacherSees(raw);
@@ -98,6 +101,8 @@ export default async function TeacherStudentsPage() {
         dropTrialClassId: null,
         historyClassId: c.id,
         stageClassId: c.id,
+        coTeach: [],
+        family: [],
       } satisfies StudentGroup);
 
     const tab: StudentTab =
@@ -145,6 +150,41 @@ export default async function TeacherStudentsPage() {
     if (next && s?.last === next) next = toISODate(addDays(new Date(`${next}T00:00:00`), 7));
     if (tab === "active" && next && (!g.nextDate || next < g.nextDate)) g.nextDate = next;
     groups.set(key, g);
+    const m = members.get(key) ?? [];
+    m.push(raw);
+    members.set(key, m);
+  }
+
+  // Khách dạy chung: cùng gói nhưng buổi khác do giáo viên khác dạy; và cùng
+  // phụ huynh đăng ký thêm lớp khác (bé khác / môn khác / giáo viên khác) —
+  // để giáo viên biết mà phối hợp, nhắc học phí cho đúng.
+  const others = listClasses().filter((c) => c.status !== "ended" && !c.deleted_at);
+  const phoneKey = (p: string | null | undefined) => {
+    const d = (p || "").replace(/\D/g, "");
+    return d.length >= 8 ? d.slice(-9) : null;
+  };
+  const parentKeys = (c: Pick<ClassRow, "student_phone" | "guardian_name">) =>
+    [phoneKey(c.student_phone) && `p${phoneKey(c.student_phone)}`, c.guardian_name?.trim() && `g${foldVietnamese(c.guardian_name.trim().toLowerCase())}`].filter(
+      (k): k is string => !!k
+    );
+  for (const [key, mine] of members) {
+    const g = groups.get(key)!;
+    const myIds = new Set(mine.map((c) => c.id));
+    const pkgs = new Set(mine.map((c) => c.package_id).filter((x): x is number => !!x));
+    const pks = new Set(mine.flatMap(parentKeys));
+    const co = new Set<string>();
+    const fam = new Set<string>();
+    for (const o of others) {
+      if (myIds.has(o.id)) continue;
+      const who = o.teacher_id === teacherId ? "bạn dạy" : o.teacher_name || "chưa xếp GV";
+      if (o.package_id && pkgs.has(o.package_id)) {
+        if (o.teacher_id !== teacherId) co.add(`${who} (${formatClassSchedule(o)})`);
+      } else if (parentKeys(o).some((k) => pks.has(k))) {
+        fam.add([childName(o) ?? o.student_name, o.subject, who].join(" · "));
+      }
+    }
+    g.coTeach = [...co];
+    g.family = [...fam];
   }
 
   // Buổi hẹn của lớp linh động: từ đầu tháng này tới hết tháng sau.

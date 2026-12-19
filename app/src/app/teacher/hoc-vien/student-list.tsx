@@ -41,6 +41,10 @@ export interface StudentGroup {
   historyClassId: number;
   /** Lớp mang trạng thái đang hiện — đổi trạng thái thì đổi từ lớp này (kèm các buổi cùng khách). */
   stageClassId: number;
+  /** Cùng gói, buổi khác do giáo viên khác dạy: "Tên GV (lịch)". */
+  coTeach: string[];
+  /** Cùng phụ huynh, lớp khác: "Tên bé · môn · giáo viên". */
+  family: string[];
 }
 
 type Row = StudentGroup & {
@@ -188,6 +192,27 @@ export default function StudentList({ students, today }: { students: Row[]; toda
                   </>
                 )}
               </p>
+
+              {(s.coTeach.length > 0 || s.family.length > 0) && (
+                <div className="rounded-xl bg-navy-50/60 border border-navy-100 px-3 py-2 space-y-1 text-xs text-ink-600">
+                  {s.coTeach.length > 0 && (
+                    <p>
+                      👥 <b className="text-ink-800">Dạy chung gói với:</b> {s.coTeach.join(" · ")}
+                      <span className="block text-ink-400">Số tiết của gói tính chung cho tất cả giáo viên.</span>
+                    </p>
+                  )}
+                  {s.family.length > 0 && (
+                    <div>
+                      👨‍👩‍👧 <b className="text-ink-800">Phụ huynh còn học:</b>
+                      {s.family.map((f) => (
+                        <span key={f} className="block pl-5">
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-sm">
                 {s.phone && (
