@@ -114,7 +114,7 @@ export function CustomerActions({
             type="button"
             disabled={pending}
             onClick={() => {
-              if (confirm(`Bỏ ${name} khỏi lịch dạy (Tạm OFF)? Lịch sử vẫn giữ, chọn lại Đang học khi khách học lại.`))
+              if (confirm(`Bỏ ${name} khỏi lịch dạy (Tạm OFF)? Khách ẩn khỏi lịch dạy, lịch sử vẫn giữ; khách học lại thì mở mục “Khách đã bỏ khỏi lịch” cuối trang, chọn Đang học.`))
                 run(() => teacherPauseCustomerAction(ids));
             }}
             className={`${btn} border-navy-200 bg-white text-ink-700 hover:bg-ivory-100`}

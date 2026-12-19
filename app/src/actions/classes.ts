@@ -1174,7 +1174,7 @@ export async function teacherSetStageAction(
     const fixed = rows.filter((c) => c.schedule_type === "fixed" && c.day_of_week >= 0 && c.start_time);
     const flexible = rows.some((c) => c.schedule_type === "flexible");
     if (!fixed.length && !flexible) {
-      return { error: "Khách chưa có lịch học — vào Cập nhật lớp bấm “+ Thêm lịch” rồi chọn Đang học" };
+      return { error: "Khách chưa có lịch học — vào Cập nhật lớp, mở mục “Khách đã bỏ khỏi lịch”, bấm “+ Thêm lịch” rồi chọn Đang học" };
     }
     const today = todayISO();
     const up = db.prepare("UPDATE classes SET start_date = ? WHERE id = ?");

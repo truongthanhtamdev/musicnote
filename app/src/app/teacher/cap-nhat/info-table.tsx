@@ -309,32 +309,29 @@ function RowForm({ row, others }: { row: InfoRow; others: Other[] }) {
   );
 }
 
-type Filter = "all" | "todo" | "paused" | "dupe";
+type Filter = "all" | "todo" | "dupe";
 
 type Deleted = { ids: number[]; name: string; subject: string; schedule: string[]; at: string };
 
-export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; deleted?: Deleted[] }) {
+export default function InfoTable({ rows: allRows, deleted = [] }: { rows: InfoRow[]; deleted?: Deleted[] }) {
+  // Khách đã bỏ khỏi lịch (Tạm OFF / Hẹn học sau) không nằm trong danh sách
+  // đang dạy — gấp gọn ở mục riêng cuối trang, bấm mới mở để cho học lại.
+  const rows = allRows.filter((r) => !classStage(r.stage).paused);
+  const offRows = allRows.filter((r) => classStage(r.stage).paused);
   const labelOf = (r: InfoRow) =>
     `${r.customer}${r.child ? ` (${r.child})` : ""} · ${r.subject}${
       r.slots.length ? ` · ${r.slots.map((s) => `${DAY_LABELS[s.day]} ${s.time}`).join(", ")}` : ""
     }`;
   const done = rows.filter((r) => r.checkedAt).length;
-  const pausedCount = rows.filter((r) => classStage(r.stage).paused).length;
   const othersOf = (r: InfoRow): Other[] =>
-    rows
+    allRows
       .filter((o) => o.mainId !== r.mainId)
       .map((o) => ({ mainId: o.mainId, ids: o.ids, label: labelOf(o), dupe: sameCustomer(r, o) }))
       .sort((a, b) => Number(b.dupe) - Number(a.dupe));
   const dupeIds = new Set(rows.filter((r) => rows.some((o) => o.mainId !== r.mainId && sameCustomer(r, o))).map((r) => r.mainId));
   const [filter, setFilter] = useState<Filter>("all");
   const shown = rows.filter((r) =>
-    filter === "todo"
-      ? !r.checkedAt
-      : filter === "paused"
-        ? classStage(r.stage).paused
-        : filter === "dupe"
-          ? dupeIds.has(r.mainId)
-          : true
+    filter === "todo" ? !r.checkedAt : filter === "dupe" ? dupeIds.has(r.mainId) : true
   );
   return (
     <div className="space-y-3">
@@ -357,7 +354,6 @@ export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; del
           [
             ["all", `Tất cả ${rows.length}`],
             ["todo", `Chưa rà ${rows.length - done}`],
-            ["paused", `Tạm OFF ${pausedCount}`],
             ...(dupeIds.size ? ([["dupe", `🔗 Trùng khách ${dupeIds.size}`]] as [Filter, string][]) : []),
           ] as [Filter, string][]
         ).map(([v, t]) => (
@@ -390,12 +386,6 @@ export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; del
           nhau thật thì không cần làm gì.
         </p>
       )}
-      {filter === "paused" && (
-        <p className="text-xs text-ink-500 -mt-1">
-          Khách Tạm OFF: ghi ngày dự kiến học lại. Khách học lại thì thêm lịch rồi đổi trạng thái sang Đang học; khách nghỉ hẳn
-          thì chọn Không học.
-        </p>
-      )}
       {shown.length === 0 ? (
         <p className="text-sm text-ink-500">Không có khách nào ở mục này.</p>
       ) : (
@@ -408,6 +398,24 @@ export default function InfoTable({ rows, deleted = [] }: { rows: InfoRow[]; del
             />
           ))}
         </ul>
+      )}
+      {offRows.length > 0 && (
+        <details className="rounded-2xl border border-navy-100 bg-white">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ink-700">
+            ⏸ Khách đã bỏ khỏi lịch ({offRows.length}) — đã ẩn khỏi lịch dạy, bấm để xem / cho học lại
+          </summary>
+          <div className="border-t border-ivory-200 p-3 space-y-3">
+            <p className="text-xs text-ink-500">
+              Khách Tạm OFF / Hẹn học sau không hiện ở Hôm nay, Lịch dạy, Lịch tuần. Khách học lại: thêm lịch (nếu chưa có) rồi
+              đổi Trạng thái sang Đang học và bấm Lưu — khách quay lại lịch dạy. Lịch sử điểm danh vẫn xem ở Điểm danh và Học viên.
+            </p>
+            <ul className="space-y-3">
+              {offRows.map((r) => (
+                <RowForm key={r.mainId} row={r} others={othersOf(r)} />
+              ))}
+            </ul>
+          </div>
+        </details>
       )}
       <DeletedList items={deleted} />
     </div>
