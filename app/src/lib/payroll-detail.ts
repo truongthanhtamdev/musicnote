@@ -228,7 +228,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
 
     const days = allDays.length <= 31 ? allDays : [...new Set(mine.map((r) => r.session_date))];
     const ws = wb.addWorksheet(sheetName(p.teacher_name, used), {
-      views: [{ state: "frozen", xSplit: 5, ySplit: 5 }],
+      views: [{ state: "frozen", xSplit: 5, ySplit: 6 }],
     });
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
     ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
@@ -241,29 +241,52 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     legend.getCell(4).fill = solid(FILL.nofb);
     [2, 3, 4].forEach((i) => (legend.getCell(i).font = { bold: true }));
 
+    // Tiêu đề 2 dòng: nhóm "Tổng tiết học" gồm Tiết học chính · Tiết học bù ·
+    // OFF tính tiết · Tổng; các cột còn lại gộp dọc 2 dòng.
+    const fixedHead = ["STT", "Phụ huynh", "Học viên", "Link nhóm học", "Môn"];
+    const dayHead = days.map((d) => `${DAY_LABELS[new Date(`${d}T00:00:00`).getDay()]} ${dm(d)}`);
+    const S0 = D0 + days.length; // cột "Học thử"
     const header = ws.addRow([
-      "STT",
-      "Phụ huynh",
-      "Học viên",
-      "Link nhóm học",
-      "Môn",
-      ...days.map((d) => `${DAY_LABELS[new Date(`${d}T00:00:00`).getDay()]} ${dm(d)}`),
+      ...fixedHead,
+      ...dayHead,
       "Học thử",
       "Tổng tiết học",
-      "Tiết học chính",
-      "Tiết học bù",
-      "OFF tính tiết\n(HV vắng không phép)",
+      "",
+      "",
+      "",
       "OFF\n(HV vắng có phép)",
       "Vi phạm\n(Miss lớp)",
       "Thành tiền",
     ]);
-    header.eachCell((c) => {
-      c.font = { bold: true };
-      c.fill = solid(FILL.head);
-      c.border = thin;
-      c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-    });
-    header.height = 34;
+    const header2 = ws.addRow([
+      ...fixedHead.map(() => ""),
+      ...dayHead.map(() => ""),
+      "",
+      "Tiết học chính",
+      "Tiết học bù",
+      "OFF tính tiết\n(HV vắng không phép)",
+      "Tổng",
+      "",
+      "",
+      "",
+    ]);
+    const h1 = header.number;
+    for (let c = 1; c <= S0 + 7; c++) {
+      if (c >= S0 + 1 && c <= S0 + 4) continue;
+      ws.mergeCells(h1, c, h1 + 1, c);
+    }
+    ws.mergeCells(h1, S0 + 1, h1, S0 + 4);
+    for (const hr of [header, header2]) {
+      for (let c = 1; c <= S0 + 7; c++) {
+        const cell = hr.getCell(c);
+        cell.font = { bold: true };
+        cell.fill = solid(FILL.head);
+        cell.border = thin;
+        cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      }
+    }
+    header.height = 22;
+    header2.height = 34;
 
     const groups = new Map<string, { guardian: string; student: string; subject: string; group: string; rows: Row[] }>();
     for (const r of mine) {
@@ -290,7 +313,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       for (const r of g.rows) byDay.set(r.session_date, [...(byDay.get(r.session_date) ?? []), r]);
       const paid = g.rows.filter((r) => isPaidSession(r) && !r.is_trial).length;
       const trial = g.rows.filter((r) => isPaidSession(r) && r.is_trial).length;
-      // Tổng tiết học (= paid) = tiết học chính + tiết học bù + OFF tính tiết.
+      // Tổng (= paid) = tiết học chính + tiết học bù + OFF tính tiết.
       const taught = g.rows.filter((r) => r.status === "completed" && !r.is_trial);
       const makeup = taught.filter((r) => makeups.has(r.id)).length;
       const main = taught.length - makeup;
@@ -319,10 +342,10 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         g.subject,
         ...days.map((d) => (byDay.get(d) ?? []).map((r) => label(r, numbers.get(r.id), makeups.has(r.id))).join(" + ")),
         trial,
-        paid,
         main,
         makeup,
         offPaid,
+        paid,
         off,
         viol || "",
         money,
@@ -361,7 +384,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         const c = row.getCell(D0 + days.length + 6);
         c.font = { bold: true, color: { argb: "FFB42318" } };
       }
-      row.getCell(D0 + days.length + 1).font = { bold: true };
+      row.getCell(D0 + days.length + 4).font = { bold: true };
       row.getCell(D0 + days.length + 7).numFmt = "#,##0";
     });
 
@@ -375,7 +398,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       });
       r.getCell(D0 + days.length + 7).numFmt = "#,##0";
     };
-    totalRow("TỔNG", sumMoney, [sumTrial, sumPaid, sumMain, sumMakeup, sumOffPaid, sumOff, sumViol || ""]);
+    totalRow("TỔNG", sumMoney, [sumTrial, sumMain, sumMakeup, sumOffPaid, sumPaid, sumOff, sumViol || ""]);
     if (p.late_deduction) totalRow(`Trừ buổi bù không tính công (quá 48h / vượt hạn mức): ${p.unpaid_late_sessions} buổi`, -p.late_deduction);
     if (p.adjustment_total) totalRow("Thưởng / tip / phụ cấp", p.adjustment_total);
     totalRow("THỰC NHẬN", p.total_pay);
@@ -386,7 +409,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.getColumn(4).width = 17;
     ws.getColumn(5).width = 11;
     days.forEach((_, k) => (ws.getColumn(D0 + k).width = 9));
-    [9, 10, 10, 10, 20, 18, 11, 14].forEach((w, k) => (ws.getColumn(D0 + days.length + k).width = w));
+    [9, 12, 11, 20, 9, 18, 11, 14].forEach((w, k) => (ws.getColumn(D0 + days.length + k).width = w));
 
     const s = summary.addRow([
       p.teacher_name,
