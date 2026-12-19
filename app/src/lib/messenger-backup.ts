@@ -51,7 +51,7 @@ export function buildBackupMessage(o: {
   const khoa = o.course && o.sessionNumber !== "0" ? `Khóa ${o.course}` : "";
   const head = [buoi, khoa].filter(Boolean).join(" - ");
   if (o.status === "student_absent" && o.countsAsUsed) {
-    return `Điểm danh: ${head ? `${head}: ` : ""}${date} – OFF tính tiết (học viên vắng không báo trước)`;
+    return `Điểm danh: ${head ? `${head}: ` : ""}${date} – OFF tính tiết`;
   }
   if (o.status === "completed") {
     const out = [`Điểm danh: ${head ? `${head}: ` : ""}${date}`];
