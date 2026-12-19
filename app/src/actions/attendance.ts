@@ -130,9 +130,11 @@ export async function markAttendanceAction(
   }
 
   const owned = db
-    .prepare("SELECT trial_pending, package_id, start_time, duration_minutes FROM classes WHERE id = ? AND teacher_id = ?")
+    .prepare(
+      "SELECT trial_pending, package_id, schedule_type, start_time, duration_minutes FROM classes WHERE id = ? AND teacher_id = ?"
+    )
     .get(classId, session.userId) as
-    | { trial_pending: number; package_id: number | null; start_time: string; duration_minutes: number }
+    | { trial_pending: number; package_id: number | null; schedule_type: string; start_time: string; duration_minutes: number }
     | undefined;
   if (!owned) {
     return { error: "Bạn không phụ trách lớp này" };
@@ -200,8 +202,17 @@ export async function markAttendanceAction(
     // định số lần được tha. Chỉ đánh dấu lúc tạo mới — sửa lại bản ghi cũ sau
     // này không biến nó thành buổi bù. Lớp khuya (kết thúc từ 22h) được
     // điểm danh tới 12h trưa hôm sau mà không tính là bù.
+    // Lớp linh động không có giờ cố định — lấy giờ của buổi hẹn hôm đó.
+    const slotTime =
+      owned.schedule_type === "flexible"
+        ? ((
+            db
+              .prepare("SELECT start_time FROM planned_sessions WHERE class_id = ? AND session_date = ? ORDER BY start_time DESC LIMIT 1")
+              .get(classId, sessionDate) as { start_time: string } | undefined
+          )?.start_time ?? "")
+        : owned.start_time;
     const lateCheckin =
-      sessionDate < todayISO() && !inNightGrace(sessionDate, owned.start_time, owned.duration_minutes) ? 1 : 0;
+      sessionDate < todayISO() && !inNightGrace(sessionDate, slotTime, owned.duration_minutes) ? 1 : 0;
     db.prepare(
       `INSERT INTO attendance (class_id, teacher_id, session_date, status, check_in_time, check_out_time, fb_checkin_confirmed, lesson_content, is_trial, note, rescheduled_to_date, rescheduled_to_time, counts_as_used, late_checkin, rating_token)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
