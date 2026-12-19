@@ -89,6 +89,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/assign", label: "Giao lớp", icon: <IconUsers className={ICON} /> },
     { href: "/admin/tao-lop", label: "Tạo lớp học", icon: <IconClasses className={ICON} /> },
     { href: "/admin/teachers", label: "Giáo viên", icon: <IconTeacher className={ICON} /> },
+    { href: "/admin/dong-bo", label: "GV cập nhật học viên", icon: <IconCalendarCheck className={ICON} /> },
     { href: "/admin/ratings", label: "Khách đánh giá", icon: <IconStar className={ICON} /> },
     { href: "/admin/clip", label: "Clip học viên", icon: <IconVideo className={ICON} /> },
     { href: "/admin/thi-dua", label: "Bảng thi đua", icon: <IconStar className={ICON} /> },
