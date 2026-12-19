@@ -4,7 +4,7 @@ import crypto from "crypto";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { inNightGrace, nowHHMM, todayISO } from "@/lib/format";
+import { inNightGrace, nowHHMM, teacherCanEditAttendance, todayISO } from "@/lib/format";
 import { assertRole } from "@/lib/guard";
 import {
   baselineForStatedNumber,
@@ -142,6 +142,16 @@ export async function markAttendanceAction(
 
   const existing = getAttendance(classId, sessionDate);
   const nowStr = nowHHMM();
+
+  // Giáo viên chỉ tự sửa điểm danh trong ngày (lib/format.ts); qua ngày thì
+  // quản lý sửa ở trang Điểm danh của quản trị.
+  if (
+    existing &&
+    session.role === "teacher" &&
+    !teacherCanEditAttendance(existing.session_date, existing.created_at, owned)
+  ) {
+    return { error: "Buổi này đã qua ngày nên không tự sửa được nữa — nhắn quản lý để sửa giúp." };
+  }
 
   if (existing) {
     // is_trial isn't in this SET list on purpose — it follows "buổi thứ mấy"

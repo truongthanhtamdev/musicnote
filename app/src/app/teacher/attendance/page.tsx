@@ -11,7 +11,7 @@ import {
   getLateCheckinQuota,
   courseByClass,
 } from "@/lib/queries";
-import { addDays, toISODate, todayISO, now } from "@/lib/format";
+import { addDays, now, teacherCanEditAttendance, toISODate, todayISO } from "@/lib/format";
 import { formatClassSchedule, CLASS_STATUS_LABELS, teacherSees } from "@/lib/types";
 import { IconCalendarCheck, IconCheckCircle, IconFilter } from "@/components/icons";
 import {
@@ -94,7 +94,7 @@ export default async function TeacherAttendanceHistoryPage({
               </Link>
             </>
           ) : (
-            "Toàn bộ buổi bạn đã ghi nhận, kể cả buổi học bù và buổi học thử."
+            "Toàn bộ buổi bạn đã ghi nhận, kể cả buổi học bù và buổi học thử. Bạn tự sửa được điểm danh trong ngày (lớp khuya tới 12h trưa hôm sau); qua ngày thì nhắn quản lý sửa giúp."
           )
         }
         action={<MakeupAttendanceForm classes={myClasses} preselect={sp.bu ? Number(sp.bu) : undefined} />}
@@ -172,6 +172,10 @@ export default async function TeacherAttendanceHistoryPage({
                   row={a}
                   sessionNumber={sessionNumbers.get(a.id)}
                   late={lates.get(a.id)}
+                  editable={teacherCanEditAttendance(a.session_date, a.created_at, {
+                    start_time: a.class_start_time,
+                    duration_minutes: a.class_duration_minutes,
+                  })}
                 />
               ))}
             </tbody>

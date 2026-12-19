@@ -1152,6 +1152,8 @@ export interface AttendanceWithContext extends AttendanceRow {
   class_duration_minutes?: number | null;
   /** Mức lương GV (60 phút) chốt riêng cho lớp, nếu có. */
   class_teacher_rate60?: number | null;
+  /** Giờ học cố định của lớp — xét lớp khuya được sửa điểm danh tới trưa hôm sau. */
+  class_start_time?: string | null;
   teacher_name: string;
   /** Số sao khách đã chấm cho buổi này, null nếu chưa chấm. */
   rating_stars: number | null;
@@ -1190,7 +1192,7 @@ export function listAttendance(filter?: {
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   return db
     .prepare(
-      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, c.duration_minutes AS class_duration_minutes, c.teacher_rate60 AS class_teacher_rate60, u.name as teacher_name,
+      `SELECT a.*, c.student_name as student_name, c.teacher_label, c.student_user_id, c.messenger_url AS class_messenger_url, c.duration_minutes AS class_duration_minutes, c.teacher_rate60 AS class_teacher_rate60, c.start_time AS class_start_time, u.name as teacher_name,
               r.stars as rating_stars
        FROM attendance a
        JOIN classes c ON c.id = a.class_id

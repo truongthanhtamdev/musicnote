@@ -106,6 +106,23 @@ export function inNightGrace(
   return at < limit;
 }
 
+/**
+ * Giáo viên tự sửa điểm danh của mình TRONG NGÀY: ngày học hoặc ngày đã lưu
+ * bản điểm danh đó (điểm danh bù hôm nay thì hôm nay còn sửa được). Lớp khuya
+ * được thêm tới 12h trưa hôm sau. Qua mốc đó thì nhờ quản lý sửa.
+ */
+export function teacherCanEditAttendance(
+  sessionDate: string,
+  createdAtUtc: string | null | undefined,
+  cls?: { start_time?: string | null; duration_minutes?: number | null },
+  at: Date = now()
+): boolean {
+  const today = toISODate(at);
+  if (sessionDate === today) return true;
+  if (createdAtUtc && localFromSqlUtc(createdAtUtc).slice(0, 10) === today) return true;
+  return !!cls && inNightGrace(sessionDate, cls.start_time, cls.duration_minutes ?? 60, at);
+}
+
 export function todayISO(): string {
   return toISODate(now());
 }

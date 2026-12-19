@@ -16,8 +16,11 @@ export default function TeacherAttendanceHistoryRow({
   row,
   sessionNumber,
   late,
+  editable = true,
 }: {
   row: AttendanceRow & { student_name: string; class_messenger_url?: string | null };
+  /** Giáo viên chỉ tự sửa trong ngày; qua ngày thì khoá, nhờ quản lý sửa. */
+  editable?: boolean;
   /** Buổi thứ mấy của học viên trong gói học. */
   sessionNumber?: number;
   late?: LateVerdict;
@@ -87,13 +90,19 @@ export default function TeacherAttendanceHistoryRow({
         </span>
       </td>
       <td className="px-2.5 sm:px-4 py-3 text-right">
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className={`${inlineAction} text-wood-600 hover:text-wood-700 font-semibold text-sm`}
-        >
-          Sửa
-        </button>
+        {editable ? (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className={`${inlineAction} text-wood-600 hover:text-wood-700 font-semibold text-sm`}
+          >
+            Sửa
+          </button>
+        ) : (
+          <span className="text-xs text-ink-400 whitespace-nowrap" title="Đã qua ngày — nhắn quản lý nếu cần sửa">
+            🔒 Đã khoá
+          </span>
+        )}
       </td>
     </tr>
   );
