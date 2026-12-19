@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { db } from "./db";
 import { computePayroll, getLateCheckinQuota, sessionNumberMap } from "./queries";
 import { lateLabel, lateVerdictsFor } from "./late-rules";
-import { DAY_LABELS, TRIAL_SESSION_RATE, durationPayLabel, isPaidSession, payForDuration, personKey } from "./types";
+import { DAY_LABELS, TRIAL_SESSION_RATE, durationPayLabel, isPaidSession, parentName, payForDuration, personKey } from "./types";
 
 /**
  * Bảng chấm công chi tiết (Excel): sheet "Tổng hợp" + mỗi giáo viên một sheet.
@@ -291,14 +291,17 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     const groups = new Map<string, { guardian: string; student: string; subject: string; group: string; rows: Row[] }>();
     for (const r of mine) {
       const key = `${personKey(r)}|${r.subject}`;
-      const gName = r.guardian_name && r.guardian_name.trim() !== r.student_name.trim() ? r.guardian_name : "";
+      const gName = parentName(r);
       const g = groups.get(key) ?? { guardian: gName, student: r.student_name, subject: r.subject, group: "", rows: [] };
-      g.guardian ||= gName;
+      if ((r.guardian_name || "").trim()) g.guardian = gName;
       g.group ||= httpUrl(r.messenger_url);
       g.rows.push(r);
       groups.set(key, g);
     }
-    const list = [...groups.values()].sort((a, b) => (a.guardian || a.student).localeCompare(b.guardian || b.student, "vi"));
+    // Quản lý theo tên phụ huynh: xếp A→Z theo phụ huynh, các bé cùng nhà nằm liền nhau.
+    const list = [...groups.values()].sort(
+      (a, b) => a.guardian.localeCompare(b.guardian, "vi") || a.student.localeCompare(b.student, "vi")
+    );
 
     let sumPaid = 0;
     let sumTrial = 0;

@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { db } from "./db";
 import { getPackageProgressBatch, sessionNumberMap } from "./queries";
-import { DAY_LABELS, ATTENDANCE_STATUS_LABELS, type AttendanceStatus } from "./types";
+import { DAY_LABELS, ATTENDANCE_STATUS_LABELS, parentName, type AttendanceStatus } from "./types";
 import { FILL, dm, label, makeupSessionIds, solid, thin } from "./payroll-detail";
 
 /**
@@ -87,7 +87,7 @@ export async function studentSessionsXlsx(o: {
   }
   const students = [...groups.values()].sort(
     (a, b) =>
-      (a[0].guardian_name || a[0].student_name).localeCompare(b[0].guardian_name || b[0].student_name, "vi") ||
+      parentName(a[0]).localeCompare(parentName(b[0]), "vi") ||
       a[0].student_name.localeCompare(b[0].student_name, "vi")
   );
   const maxSessions = Math.max(0, ...students.map((s) => s.length));
@@ -135,7 +135,7 @@ export async function studentSessionsXlsx(o: {
     const cells = list.map((r) => `${label(r, numbers.get(r.id), makeups.has(r.id))} · ${dm(r.session_date)}`);
     const row = ws.addRow([
       i + 1,
-      f.guardian_name && f.guardian_name !== f.student_name ? f.guardian_name : "",
+      parentName(f),
       f.student_name,
       f.subject,
       teachers,
@@ -195,7 +195,7 @@ export async function studentSessionsXlsx(o: {
     for (const r of list) {
       const n = numbers.get(r.id);
       const row = ds.addRow([
-        r.guardian_name && r.guardian_name !== r.student_name ? r.guardian_name : "",
+        parentName(r),
         r.student_name,
         r.subject,
         `${dm(r.session_date)}/${r.session_date.slice(0, 4)}`,

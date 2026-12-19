@@ -6,7 +6,7 @@ import { AutoSubmitSelect } from "./auto-submit-select";
 import DoneCheckbox from "./done-checkbox";
 import { GroupLinkChips } from "@/components/group-link-chips";
 import ClassStatusBadge from "../classes/status-badge";
-import { PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, formatClassSchedule, MANAGE_ROLES } from "@/lib/types";
+import { PACKAGE_OPTIONS, SUBJECT_SUGGESTIONS, childName, formatClassSchedule, MANAGE_ROLES, parentName } from "@/lib/types";
 import { IconDownload, IconPackage, IconSearch, SubjectIcon } from "@/components/icons";
 import {
   Avatar,
@@ -237,7 +237,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
           <TableShell stackOnMobile>
             <thead>
               <tr>
-                <Th>Học viên</Th>
+                <Th>Phụ huynh / Học viên</Th>
                 <Th>Bộ môn</Th>
                 <Th>Giáo viên</Th>
                 <Th className="text-center">Khóa</Th>
@@ -284,13 +284,13 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                         title="Mở hồ sơ học viên để điền gói học & học phí"
                         className="flex items-center gap-2.5 group max-w-[240px]"
                       >
-                        <Avatar name={cls.student_name} className="w-8 h-8 text-[11px] shrink-0" />
+                        <Avatar name={parentName(cls)} className="w-8 h-8 text-[11px] shrink-0" />
                         <div className="min-w-0">
                           <p className="font-medium text-ink-900 group-hover:text-wood-700 truncate">
-                            {cls.student_name}
+                            {parentName(cls)}
                           </p>
                           <p className="text-xs text-ink-400 tabular truncate">
-                            {cls.guardian_name ? `KH: ${cls.guardian_name} · ` : ""}
+                            {childName(cls) ? `HV: ${childName(cls)} · ` : ""}
                             {formatClassSchedule(cls)}
                           </p>
                         </div>

@@ -994,6 +994,20 @@ export function scheduleStart(c: { start_date?: string | null; created_at: strin
  * Một người khách: theo tài khoản học viên nếu có, không thì theo tên (bỏ dấu,
  * chữ thường). Khách học 2 buổi/tuần là 2 dòng lớp — khoá này gộp chúng lại.
  */
+/**
+ * Trung tâm quản lý khách theo TÊN PHỤ HUYNH: tên hiện trước là phụ huynh,
+ * lớp không ghi phụ huynh (học viên tự học) thì lấy tên học viên.
+ */
+export function parentName(c: { guardian_name?: string | null; student_name: string }): string {
+  return (c.guardian_name || "").trim() || c.student_name;
+}
+
+/** Tên học viên ghi phụ dưới tên phụ huynh — null khi học viên chính là khách. */
+export function childName(c: { guardian_name?: string | null; student_name: string }): string | null {
+  const g = (c.guardian_name || "").trim();
+  return g && foldVietnamese(g) !== foldVietnamese(c.student_name.trim()) ? c.student_name : null;
+}
+
 export function personKey(c: { student_user_id?: number | null; student_name: string }): string {
   return c.student_user_id ? `u${c.student_user_id}` : `n${foldVietnamese(c.student_name.trim())}`;
 }

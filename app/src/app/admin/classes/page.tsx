@@ -9,7 +9,7 @@ import {
   getTuitionStatusForClasses,
   listStaff,
 } from "@/lib/queries";
-import { CLASS_STAGES, formatClassSchedule, MANAGE_ROLES, shortDayLabel } from "@/lib/types";
+import { CLASS_STAGES, childName, formatClassSchedule, MANAGE_ROLES, parentName, shortDayLabel } from "@/lib/types";
 import { formatVND } from "@/lib/format";
 import { IconAlert, IconClasses, IconSearch, IconWallet, SubjectIcon } from "@/components/icons";
 import {
@@ -229,14 +229,14 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-ink-900">
-                          {c.student_name}
+                          {parentName(c)}
                           {c.trial_pending === 1 && (
                             <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-mint-50 text-mint-700 align-middle">
                               HỌC THỬ
                             </span>
                           )}
                         </p>
-                        {c.guardian_name && <p className="text-xs text-ink-400 truncate">KH: {c.guardian_name}</p>}
+                        {childName(c) && <p className="text-xs text-ink-400 truncate">HV: {childName(c)}</p>}
                       </div>
                       <span className="shrink-0">
                         <ClassStatusBadge stage={c.stage} />
@@ -289,7 +289,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
           <TableShell>
             <thead>
               <tr>
-                <Th>Học viên</Th>
+                <Th>Phụ huynh / Học viên</Th>
                 <Th>Lớp học</Th>
                 <Th>Buổi tiếp theo</Th>
                 <Th>Gói học</Th>
@@ -317,10 +317,14 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
                       {/* Chặn bề ngang: tên học viên dài (kèm "- USA") kéo cả
                           bảng rộng hơn thẻ, phần trạng thái bị đẩy khuất viền. */}
                       <div className="flex items-center gap-2.5 max-w-[230px]">
-                        <Avatar name={c.student_name} className="w-8 h-8 text-[11px] shrink-0" />
+                        <Avatar name={parentName(c)} className="w-8 h-8 text-[11px] shrink-0" />
                         <div className="min-w-0">
                           <p className="font-medium text-ink-900">
-                            {c.student_name}
+                            {c.facebook_url ? (
+                              <CustomerName name={parentName(c)} facebookUrl={c.facebook_url} />
+                            ) : (
+                              parentName(c)
+                            )}
                             {c.language === "en" && (
                               <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-50 text-navy-700 align-middle">
                                 EN
@@ -332,15 +336,8 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
                               </span>
                             )}
                           </p>
-                          {(c.guardian_name || c.facebook_url) && (
-                            <p className="text-xs text-ink-400 flex items-center gap-1 min-w-0">
-                              <span className="shrink-0">KH:</span>
-                              <CustomerName
-                                name={c.guardian_name}
-                                facebookUrl={c.facebook_url}
-                                className="truncate"
-                              />
-                            </p>
+                          {childName(c) && (
+                            <p className="text-xs text-ink-400 truncate">HV: {childName(c)}</p>
                           )}
                         </div>
                       </div>
