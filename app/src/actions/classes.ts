@@ -23,6 +23,7 @@ import {
   classStage,
   formatClassSchedule,
   CLASS_STAGES,
+  TEACHER_STAGES,
   DAY_LABELS,
   type ClassRow,
   personKey,
@@ -1136,6 +1137,55 @@ export async function awardMissingForClassAction(classId: number): Promise<{ tri
 }
 
 /**
+ * Giáo viên tự đổi trạng thái khách của mình ngay ở trang Học viên: cho Tạm
+ * OFF / Hẹn học sau, DONE, Không học, Rớt lớp, hoặc cho học lại. Các trạng
+ * thái học phí (chưa đóng / chưa hoàn thành HP…) vẫn do trung tâm đặt.
+ */
+export async function teacherSetStageAction(
+  classId: number,
+  stage: string,
+  pausedUntil?: string | null
+): Promise<{ error?: string }> {
+  const session = await assertSession();
+  const cls = getClass(classId);
+  if (!cls) return { error: "Không tìm thấy lớp" };
+  if (!MANAGE_ROLES.includes(session.role) && cls.teacher_id !== session.userId) {
+    return { error: "Bạn chỉ đổi được trạng thái khách của mình" };
+  }
+  if (!TEACHER_STAGES.includes(stage)) return { error: "Trạng thái không hợp lệ" };
+  if (stage === cls.stage && !classStage(stage).paused) return {};
+  const info = classStage(stage);
+  const until = info.paused && pausedUntil && /^\d{4}-\d{2}-\d{2}$/.test(pausedUntil) ? pausedUntil : null;
+
+  if (info.status === "active" && cls.status !== "active") {
+    // Cho học lại: phải có lịch cố định (hoặc là lớp linh động), không thì lớp
+    // "đang học" mà không nằm trong lịch dạy nào. Lịch chạy lại từ buổi kế tiếp
+    // — quãng nghỉ không bị tính là buổi quên điểm danh.
+    const rows = [classId, ...stageSiblingIds(classId)].map((id) => getClass(id)).filter((c) => !!c).map((c) => c!);
+    const fixed = rows.filter((c) => c.schedule_type === "fixed" && c.day_of_week >= 0 && c.start_time);
+    const flexible = rows.some((c) => c.schedule_type === "flexible");
+    if (!fixed.length && !flexible) {
+      return { error: "Khách chưa có lịch học — vào Cập nhật lớp bấm “+ Thêm lịch” rồi chọn Đang học" };
+    }
+    const today = todayISO();
+    const up = db.prepare("UPDATE classes SET start_date = ? WHERE id = ?");
+    for (const c of fixed) {
+      up.run(c.start_date && c.start_date > today ? c.start_date : toISODate(nextOccurrence(c.day_of_week)), c.id);
+    }
+  }
+  applyStage(classId, stage, until);
+  logAudit(
+    session,
+    "lop_hoc",
+    `GV đổi trạng thái ${cls.student_name} (${cls.subject}): ${classStage(cls.stage).label} → ${info.label}${until ? ` (dự kiến học lại ${until})` : ""}`
+  );
+  revalidatePath("/teacher", "layout");
+  revalidatePath("/admin/classes", "layout");
+  revalidatePath("/admin/packages");
+  return {};
+}
+
+/**
  * Giáo viên gỡ lịch khách học thử xong mà không học tiếp: chuyển khách sang
  * "Rớt lớp" (đã kết thúc), cả các buổi khác trong tuần của khách — lịch dạy,
  * nhắc lịch, "quên điểm danh" đều thôi hiện. Lịch sử buổi học thử (và tiền
@@ -1359,8 +1409,8 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
 
   const stage = String(formData.get("stage") || main.stage);
   if (!CLASS_STAGES.some((s) => s.value === stage)) return { error: "Trạng thái không hợp lệ" };
-  if (isTeacher && stage !== main.stage && !["studying", "done", "paused"].includes(stage)) {
-    return { error: "Giáo viên chọn Đang học, DONE hoặc Tạm OFF" };
+  if (isTeacher && stage !== main.stage && !TEACHER_STAGES.includes(stage)) {
+    return { error: "Trạng thái này do trung tâm đặt — giáo viên chọn Đang học, Tạm OFF, Hẹn học sau, DONE, Không học hoặc Rớt lớp" };
   }
   // Lớp Tạm OFF nhập từ file thường chưa có lịch: cho học lại mà không xếp lịch
   // thì lớp không nằm trong lịch dạy nào, không ai điểm danh được.

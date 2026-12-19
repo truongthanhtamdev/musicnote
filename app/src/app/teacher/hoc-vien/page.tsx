@@ -97,6 +97,7 @@ export default async function TeacherStudentsPage() {
         flexibleClassId: null,
         dropTrialClassId: null,
         historyClassId: c.id,
+        stageClassId: c.id,
       } satisfies StudentGroup);
 
     const tab: StudentTab =
@@ -107,6 +108,7 @@ export default async function TeacherStudentsPage() {
     if (rank[tab] > rank[g.tab]) {
       g.tab = tab;
       g.stage = c.stage;
+      g.stageClassId = c.id;
     }
     if (c.status === "paused" && c.paused_until) g.pausedUntil = c.paused_until;
     g.phone ||= c.student_phone;

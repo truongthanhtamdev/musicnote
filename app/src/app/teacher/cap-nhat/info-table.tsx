@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { teacherSaveClassInfoAction } from "@/actions/classes";
 import type { FormState } from "@/actions/teachers";
-import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, classStage } from "@/lib/types";
+import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, TEACHER_STAGES, classStage } from "@/lib/types";
 import { CustomerActions, DeletedList } from "./customer-actions";
 
 export interface InfoRow {
@@ -32,8 +32,6 @@ export interface InfoRow {
 }
 
 const initialState: FormState = {};
-/** Giáo viên chỉ chọn 3 trạng thái; các trạng thái học phí khác do trung tâm đặt. */
-const TEACHER_STAGES: string[] = ["studying", "done", "paused"];
 const input =
   "w-full rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-sm tabular focus:border-wood-400 focus:outline-none";
 const lbl = "block text-[11px] font-semibold text-ink-500 mb-0.5";

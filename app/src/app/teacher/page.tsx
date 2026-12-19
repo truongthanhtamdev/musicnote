@@ -114,6 +114,7 @@ export default async function TeacherTodayPage() {
       nextGoal: a.next_goal ?? "",
       rescheduledDate: a.rescheduled_to_date ?? "",
       rescheduledTime: a.rescheduled_to_time ?? "",
+      countsAsUsed: a.status === "student_absent" && !!a.counts_as_used,
     }),
   }));
 

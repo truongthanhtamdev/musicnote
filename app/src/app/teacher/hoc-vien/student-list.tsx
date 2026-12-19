@@ -2,7 +2,8 @@
 
 import { ReportLinkButton } from "@/components/report-link-button";
 import { useMemo, useState, useTransition } from "react";
-import { teacherDropTrialAction } from "@/actions/classes";
+import { teacherDropTrialAction, teacherSetStageAction } from "@/actions/classes";
+import { CLASS_STAGES, TEACHER_STAGES, classStage } from "@/lib/types";
 import { MonthPlanner } from "@/components/month-planner";
 import Link from "next/link";
 import { foldVietnamese } from "@/lib/format";
@@ -38,6 +39,8 @@ export interface StudentGroup {
   /** Khách mới học thử, chưa học buổi chính thức — giáo viên tự gỡ lịch được. */
   dropTrialClassId: number | null;
   historyClassId: number;
+  /** Lớp mang trạng thái đang hiện — đổi trạng thái thì đổi từ lớp này (kèm các buổi cùng khách). */
+  stageClassId: number;
 }
 
 type Row = StudentGroup & {
@@ -56,8 +59,8 @@ const TABS: { value: StudentTab; label: string; hint: string }[] = [
     label: "Linh động",
     hint: "Không có lịch cố định — học buổi nào thì vào Điểm danh → \"Điểm danh buổi học bù\".",
   },
-  { value: "paused", label: "Tạm nghỉ", hint: "Trung tâm đã cho Tạm OFF — không hiện trong lịch dạy." },
-  { value: "ended", label: "Đã nghỉ", hint: "Đã kết thúc hoặc ngừng học." },
+  { value: "paused", label: "Tạm nghỉ", hint: "Tạm OFF / Hẹn học sau — không hiện trong lịch dạy. Khách học lại thì bấm Đổi trạng thái → Đang học." },
+  { value: "ended", label: "Đã nghỉ", hint: "Đã kết thúc hoặc ngừng học. Ghi sai trạng thái thì bấm Đổi trạng thái để sửa." },
 ];
 
 export default function StudentList({ students, today }: { students: Row[]; today: string }) {
@@ -232,6 +235,8 @@ export default function StudentList({ students, today }: { students: Row[]; toda
                 </div>
               )}
 
+              <StageChanger classId={s.stageClassId} stage={s.stage} pausedUntil={s.pausedUntil} />
+
               {s.dropTrialClassId && <DropTrialButton classId={s.dropTrialClassId} name={s.name} />}
 
               <ReportLinkButton classId={s.historyClassId} compact />
@@ -288,5 +293,79 @@ function DropTrialButton({ classId, name }: { classId: number; name: string }) {
     >
       {pending ? "Đang gỡ..." : "Học thử xong, không học tiếp — gỡ lịch"}
     </button>
+  );
+}
+
+/** Giáo viên tự đổi trạng thái khách: Tạm OFF, Hẹn học sau, DONE, Không học, Rớt lớp, học lại. */
+function StageChanger({ classId, stage, pausedUntil }: { classId: number; stage: string; pausedUntil: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(stage);
+  const [until, setUntil] = useState(pausedUntil ?? "");
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const options = CLASS_STAGES.filter((o) => TEACHER_STAGES.includes(o.value) || o.value === stage);
+  const paused = classStage(value).paused;
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-xs font-semibold text-wood-600 hover:text-wood-700 underline underline-offset-2"
+      >
+        Đổi trạng thái
+      </button>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-wood-200 bg-wood-50/60 p-2.5 space-y-2">
+      <div className={paused ? "grid grid-cols-2 gap-2" : ""}>
+        <label className="block">
+          <span className="block text-[11px] font-semibold text-ink-500 mb-0.5">Trạng thái</span>
+          <select value={value} onChange={(e) => setValue(e.target.value)} className={`${field} py-1.5 text-sm`}>
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {paused && (
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-ink-500 mb-0.5">Dự kiến học lại</span>
+            <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className={`${field} py-1.5 text-sm`} />
+          </label>
+        )}
+      </div>
+      {error && <p className="text-xs font-semibold text-coral-700">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              setError("");
+              const res = await teacherSetStageAction(classId, value, until || null);
+              if (res.error) setError(res.error);
+              else setOpen(false);
+            })
+          }
+          className="rounded-lg bg-wood-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-wood-600 disabled:opacity-60"
+        >
+          {pending ? "Đang lưu..." : "Lưu trạng thái"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setValue(stage);
+            setError("");
+          }}
+          className="rounded-lg border border-navy-200 px-3 py-1.5 text-xs font-semibold text-ink-600"
+        >
+          Huỷ
+        </button>
+      </div>
+    </div>
   );
 }

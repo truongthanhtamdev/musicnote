@@ -222,6 +222,7 @@ export function sendToGroupAfterSave(
       nextGoal: get("next_goal"),
       rescheduledDate: get("rescheduled_to_date"),
       rescheduledTime: get("rescheduled_to_time"),
+      countsAsUsed: status === "student_absent" && get("counts_as_used") !== "0" && get("counts_as_used") !== "",
     }),
   });
 }

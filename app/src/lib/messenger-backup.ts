@@ -42,13 +42,18 @@ export function buildBackupMessage(o: {
   nextGoal?: string;
   rescheduledDate: string;
   rescheduledTime: string;
+  /** HV vắng không phép (tính buổi): tin vẫn ghi buổi thứ mấy. */
+  countsAsUsed?: boolean;
 }): string {
   const [y, m, d] = o.sessionDate.split("-");
   const date = `${d}/${m}/${y}`;
+  const buoi = o.sessionNumber === "0" ? "Buổi học thử" : o.sessionNumber ? `Buổi ${o.sessionNumber}` : "";
+  const khoa = o.course && o.sessionNumber !== "0" ? `Khóa ${o.course}` : "";
+  const head = [buoi, khoa].filter(Boolean).join(" - ");
+  if (o.status === "student_absent" && o.countsAsUsed) {
+    return `Điểm danh: ${head ? `${head}: ` : ""}${date} – OFF tính tiết (học viên vắng không báo trước)`;
+  }
   if (o.status === "completed") {
-    const buoi = o.sessionNumber === "0" ? "Buổi học thử" : o.sessionNumber ? `Buổi ${o.sessionNumber}` : "";
-    const khoa = o.course && o.sessionNumber !== "0" ? `Khóa ${o.course}` : "";
-    const head = [buoi, khoa].filter(Boolean).join(" - ");
     const out = [`Điểm danh: ${head ? `${head}: ` : ""}${date}`];
     const parts: [string, string[]][] = [
       ["Nội dung", lines(o.lessonContent)],
