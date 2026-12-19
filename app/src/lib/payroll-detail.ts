@@ -53,8 +53,9 @@ function daysBetween(from: string, to: string): string[] {
 }
 
 /**
- * Chữ trong ô ngày. Buổi dời lịch: ngày gốc ghi "OFF có phép · HB dd/mm",
- * ngày dạy bù ghi "B6 HB" (học bù) — `makeup` = buổi này là buổi học bù.
+ * Chữ trong ô ngày. OFF không phép = vắng không báo, VẪN tính buổi; OFF có
+ * phép = vắng có báo / dời lịch, KHÔNG tính buổi. Buổi dời: ngày gốc ghi
+ * "OFF có phép · học bù dd/mm", ngày dạy bù ghi "B6 học bù".
  */
 export function label(
   r: Pick<Row, "status" | "is_trial" | "counts_as_used" | "rescheduled_to_date">,
@@ -64,11 +65,11 @@ export function label(
   if (r.status === "completed") {
     if (r.is_trial) return "HT";
     const base = n ? `B${n}` : "Dạy";
-    return makeup ? `${base} HB` : base;
+    return makeup ? `${base} học bù` : base;
   }
-  if (r.status === "student_absent") return r.counts_as_used ? `${n ? `B${n} ` : ""}OFF tính` : "OFF có phép";
+  if (r.status === "student_absent") return r.counts_as_used ? `${n ? `B${n} ` : ""}OFF không phép` : "OFF có phép";
   if (r.status === "teacher_absent") return "GV vắng";
-  if (r.status === "rescheduled") return r.rescheduled_to_date ? `OFF có phép · HB ${dm(r.rescheduled_to_date)}` : "OFF có phép";
+  if (r.status === "rescheduled") return r.rescheduled_to_date ? `OFF có phép · học bù ${dm(r.rescheduled_to_date)}` : "OFF có phép";
   return r.status;
 }
 
@@ -232,7 +233,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
     ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
     ws.addRow([
-      "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF tính = HS vắng không báo (tính công) · OFF có phép = vắng có báo / dời lịch (HB dd/mm = ngày học bù) · B6 HB = buổi 6 dạy bù (ô tím) · GV vắng",
+      "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF không phép = HS vắng không báo (TÍNH buổi) · OFF có phép = vắng có báo / dời lịch (KHÔNG tính buổi) · B6 học bù = buổi dạy bù (ô tím) · GV vắng",
     ]);
     const legend = ws.addRow(["", "Vàng: bù trong 48h (không trừ)", "Đỏ: không tính công (quá 48h / vượt hạn mức)", "Cam: chưa gửi group"]);
     legend.getCell(2).fill = solid(FILL.late);
@@ -249,7 +250,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       ...days.map((d) => `${DAY_LABELS[new Date(`${d}T00:00:00`).getDay()]} ${dm(d)}`),
       "Buổi tính công",
       "Học thử",
-      "Vắng có báo",
+      "OFF có phép",
       "Dời / GV vắng",
       "Vi phạm",
       "Thành tiền",
@@ -325,7 +326,15 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         } else {
           const r = list[0];
           cell.fill = solid(
-            r.status === "completed" ? (r.is_trial ? FILL.trial : makeups.has(r.id) ? FILL.makeup : FILL.paid) : FILL.off
+            r.status === "completed"
+              ? r.is_trial
+                ? FILL.trial
+                : makeups.has(r.id)
+                  ? FILL.makeup
+                  : FILL.paid
+              : r.status === "student_absent" && r.counts_as_used
+                ? FILL.paid // OFF không phép: vẫn tính buổi
+                : FILL.off
           );
         }
       });

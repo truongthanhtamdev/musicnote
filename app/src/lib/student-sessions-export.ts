@@ -100,9 +100,9 @@ export async function studentSessionsXlsx(o: {
   const period = `${dm(o.from)}/${o.from.slice(0, 4)} – ${dm(o.to)}/${o.to.slice(0, 4)}`;
   ws.addRow([`BUỔI HỌC THEO HỌC VIÊN · ${period}`]).font = { bold: true, size: 14 };
   ws.addRow([
-    "Ký hiệu: B9 = buổi 9 của gói · HT = học thử · OFF có phép = vắng có báo / dời lịch (HB dd/mm = ngày học bù) · B6 HB = buổi dạy bù · OFF tính = HS vắng không báo (trừ buổi) · GV vắng",
+    "Ký hiệu: B9 = buổi 9 của gói · HT = học thử · OFF không phép = HS vắng không báo (TÍNH buổi) · OFF có phép = vắng có báo / dời lịch (KHÔNG tính buổi) · B6 học bù = buổi dạy bù · GV vắng",
   ]);
-  const legend = ws.addRow(["", "Xanh: buổi tính", "Xanh dương: học thử", "Xám: không tính", "Vàng: OFF có tính buổi"]);
+  const legend = ws.addRow(["", "Xanh: buổi tính", "Xanh dương: học thử", "Xám: không tính", "Vàng: OFF không phép (tính buổi)"]);
   [FILL.paid, FILL.trial, FILL.off, FILL.late].forEach((f, i) => (legend.getCell(i + 2).fill = solid(f)));
   ws.addRow([]);
   const fixed = [
