@@ -52,19 +52,66 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
+/**
+ * Chữ trong ô ngày. Buổi dời lịch: ngày gốc ghi "OFF có phép · HB dd/mm",
+ * ngày dạy bù ghi "B6 HB" (học bù) — `makeup` = buổi này là buổi học bù.
+ */
 export function label(
   r: Pick<Row, "status" | "is_trial" | "counts_as_used" | "rescheduled_to_date">,
-  n: number | undefined
+  n: number | undefined,
+  makeup = false
 ): string {
-  if (r.status === "completed") return r.is_trial ? "HT" : n ? `B${n}` : "Dạy";
-  if (r.status === "student_absent") return r.counts_as_used ? `${n ? `B${n} ` : ""}OFF tính` : "OFF";
+  if (r.status === "completed") {
+    if (r.is_trial) return "HT";
+    const base = n ? `B${n}` : "Dạy";
+    return makeup ? `${base} HB` : base;
+  }
+  if (r.status === "student_absent") return r.counts_as_used ? `${n ? `B${n} ` : ""}OFF tính` : "OFF có phép";
   if (r.status === "teacher_absent") return "GV vắng";
-  if (r.status === "rescheduled") return r.rescheduled_to_date ? `Dời→${dm(r.rescheduled_to_date)}` : "Dời";
+  if (r.status === "rescheduled") return r.rescheduled_to_date ? `OFF có phép · HB ${dm(r.rescheduled_to_date)}` : "OFF có phép";
   return r.status;
+}
+
+/**
+ * Buổi nào là buổi HỌC BÙ: buổi đã dạy rơi đúng ngày mà một buổi khác của
+ * cùng lớp (hoặc cùng gói) đã được ghi "Dời lịch" sang.
+ */
+export function makeupSessionIds(rows: { id: number; class_id: number; session_date: string; status: string }[]): Set<number> {
+  const out = new Set<number>();
+  const done = rows.filter((r) => r.status === "completed");
+  if (done.length === 0) return out;
+  const classIds = [...new Set(done.map((r) => r.class_id))];
+  const marks = classIds.map(() => "?").join(",");
+  const pkgOf = new Map<number, number | null>(
+    (db.prepare(`SELECT id, package_id FROM classes WHERE id IN (${marks})`).all(...classIds) as {
+      id: number;
+      package_id: number | null;
+    }[]).map((c) => [c.id, c.package_id])
+  );
+  const pkgs = [...new Set([...pkgOf.values()].filter((v): v is number => !!v))];
+  const moved = db
+    .prepare(
+      `SELECT a.class_id, c.package_id, a.rescheduled_to_date AS d
+         FROM attendance a JOIN classes c ON c.id = a.class_id
+        WHERE a.status = 'rescheduled' AND a.rescheduled_to_date IS NOT NULL
+          AND (a.class_id IN (${marks})${pkgs.length ? ` OR c.package_id IN (${pkgs.map(() => "?").join(",")})` : ""})`
+    )
+    .all(...classIds, ...pkgs) as { class_id: number; package_id: number | null; d: string }[];
+  const keys = new Set<string>();
+  for (const m of moved) {
+    keys.add(`c${m.class_id}|${m.d}`);
+    if (m.package_id) keys.add(`p${m.package_id}|${m.d}`);
+  }
+  for (const r of done) {
+    const pkg = pkgOf.get(r.class_id);
+    if (keys.has(`c${r.class_id}|${r.session_date}`) || (pkg && keys.has(`p${pkg}|${r.session_date}`))) out.add(r.id);
+  }
+  return out;
 }
 
 export const FILL = {
   paid: "FFDFF3EA",
+  makeup: "FFEDE4FB",
   trial: "FFE3F2FD",
   off: "FFF3F4F6",
   late: "FFFFE58F",
@@ -115,6 +162,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     )
     .all(from, to) as Row[];
   const numbers = sessionNumberMap([...new Set(rows.map((r) => r.class_id))]);
+  const makeups = makeupSessionIds(rows);
   const payroll = computePayroll(from, to).filter((p) => !onlyTeacherId || p.teacher_id === onlyTeacherId);
   const quota = getLateCheckinQuota();
   const allDays = daysBetween(from, to);
@@ -184,7 +232,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     ws.addRow([`GIÁO VIÊN: ${p.teacher_name}`]).font = { bold: true, size: 14 };
     ws.addRow([`Kỳ ${dm(from)}/${from.slice(0, 4)} – ${dm(to)}/${to.slice(0, 4)} · Đơn giá ${rate ? durationPayLabel(rate) : "chưa khai"} · Học thử ${TRIAL_SESSION_RATE.toLocaleString("vi-VN")}đ/buổi`]);
     ws.addRow([
-      "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF tính = HS vắng không báo (tính công) · OFF = vắng có báo · Dời = dời lịch · GV vắng",
+      "Ký hiệu: B5 = buổi 5 của khóa · HT = học thử · OFF tính = HS vắng không báo (tính công) · OFF có phép = vắng có báo / dời lịch (HB dd/mm = ngày học bù) · B6 HB = buổi 6 dạy bù (ô tím) · GV vắng",
     ]);
     const legend = ws.addRow(["", "Vàng: bù trong 48h (không trừ)", "Đỏ: không tính công (quá 48h / vượt hạn mức)", "Cam: chưa gửi group"]);
     legend.getCell(2).fill = solid(FILL.late);
@@ -251,7 +299,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         g.student,
         g.group ? { text: groupLabel(g.group), hyperlink: g.group } : "–",
         g.subject,
-        ...days.map((d) => (byDay.get(d) ?? []).map((r) => label(r, numbers.get(r.id))).join(" + ")),
+        ...days.map((d) => (byDay.get(d) ?? []).map((r) => label(r, numbers.get(r.id), makeups.has(r.id))).join(" + ")),
         paid,
         trial,
         off,
@@ -267,7 +315,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
         const list = byDay.get(d);
         if (!list) return;
         const cell = row.getCell(D0 + k);
-        cell.alignment = { horizontal: "center" };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
         const vs = list.flatMap((r) => violations.get(r.id) ?? []);
         if (vs.length) {
           const level = vs.some((v) => v.level === "severe") ? "severe" : vs.some((v) => v.level === "late") ? "late" : "nofb";
@@ -276,7 +324,9 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
           cell.note = vs.map((v) => `• ${v.reason}`).join("\n");
         } else {
           const r = list[0];
-          cell.fill = solid(r.status === "completed" ? (r.is_trial ? FILL.trial : FILL.paid) : FILL.off);
+          cell.fill = solid(
+            r.status === "completed" ? (r.is_trial ? FILL.trial : makeups.has(r.id) ? FILL.makeup : FILL.paid) : FILL.off
+          );
         }
       });
       if (viol) {

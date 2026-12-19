@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { db } from "./db";
 import { getPackageProgressBatch, sessionNumberMap } from "./queries";
 import { DAY_LABELS, ATTENDANCE_STATUS_LABELS, type AttendanceStatus } from "./types";
-import { FILL, dm, label, solid, thin } from "./payroll-detail";
+import { FILL, dm, label, makeupSessionIds, solid, thin } from "./payroll-detail";
 
 /**
  * Buổi học theo học viên (Excel) — để quản lý đối chiếu với khách / giáo viên.
@@ -74,6 +74,7 @@ export async function studentSessionsXlsx(o: {
     .all(...args) as Row[];
 
   const numbers = sessionNumberMap([...new Set(rows.map((r) => r.class_id))]);
+  const makeups = makeupSessionIds(rows);
   const progress = getPackageProgressBatch([
     ...new Set(rows.map((r) => r.package_id).filter((id): id is number => id != null)),
   ]);
@@ -99,7 +100,7 @@ export async function studentSessionsXlsx(o: {
   const period = `${dm(o.from)}/${o.from.slice(0, 4)} – ${dm(o.to)}/${o.to.slice(0, 4)}`;
   ws.addRow([`BUỔI HỌC THEO HỌC VIÊN · ${period}`]).font = { bold: true, size: 14 };
   ws.addRow([
-    "Ký hiệu: B9 = buổi 9 của gói · HT = học thử · OFF = HS vắng không tính · OFF tính = HS vắng không báo (trừ buổi) · Dời→ = dời lịch · GV vắng",
+    "Ký hiệu: B9 = buổi 9 của gói · HT = học thử · OFF có phép = vắng có báo / dời lịch (HB dd/mm = ngày học bù) · B6 HB = buổi dạy bù · OFF tính = HS vắng không báo (trừ buổi) · GV vắng",
   ]);
   const legend = ws.addRow(["", "Xanh: buổi tính", "Xanh dương: học thử", "Xám: không tính", "Vàng: OFF có tính buổi"]);
   [FILL.paid, FILL.trial, FILL.off, FILL.late].forEach((f, i) => (legend.getCell(i + 2).fill = solid(f)));
@@ -131,7 +132,7 @@ export async function studentSessionsXlsx(o: {
     const f = list[0];
     const pg = f.package_id ? progress.get(f.package_id) : undefined;
     const teachers = [...new Set(list.map((r) => r.teacher_name).filter(Boolean))].join(", ");
-    const cells = list.map((r) => `${label(r, numbers.get(r.id))} · ${dm(r.session_date)}`);
+    const cells = list.map((r) => `${label(r, numbers.get(r.id), makeups.has(r.id))} · ${dm(r.session_date)}`);
     const row = ws.addRow([
       i + 1,
       f.guardian_name && f.guardian_name !== f.student_name ? f.guardian_name : "",
