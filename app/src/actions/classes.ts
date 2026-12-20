@@ -1722,28 +1722,6 @@ async function assertOwnClasses(ids: number[]) {
   return { session, rows };
 }
 
-/**
- * Xoá khách — thực ra là bỏ vào thùng rác: lớp kết thúc, rời lịch dạy và ẩn
- * khỏi các trang của giáo viên, nhưng điểm danh, học phí, gói học còn nguyên.
- * Lỡ tay thì Khôi phục ở mục "Khách đã xoá".
- */
-export async function softDeleteCustomerAction(ids: number[]): Promise<{ error?: string }> {
-  const { session, rows } = await assertOwnClasses(ids);
-  // Xoá khách do quản lý làm; giáo viên chỉ bỏ khỏi lịch.
-  if (session.role === "teacher") return { error: "Xoá khách do quản lý làm — bạn bấm “Bỏ khỏi lịch” rồi nhắn quản lý nhé" };
-  const up = db.prepare(
-    `UPDATE classes SET deleted_prev_stage = stage, deleted_at = datetime('now'), deleted_by = ?,
-            stage = 'not_studying', status = 'ended'
-      WHERE id = ? AND deleted_at IS NULL`
-  );
-  for (const r of rows) up.run(session.userId, r.id);
-  logAudit(session, "lop_hoc", `Xoá khách ${rows[0].student_name} (${rows[0].subject}) — vào mục Khách đã xoá, khôi phục được`);
-  revalidateClassViews(rows[0].id);
-  revalidatePath("/teacher/cap-nhat");
-  revalidatePath("/teacher/hoc-vien");
-  return {};
-}
-
 /** Khôi phục khách đã xoá về đúng trạng thái trước khi xoá. */
 export async function restoreCustomerAction(ids: number[]): Promise<{ error?: string }> {
   const { session, rows } = await assertOwnClasses(ids);
