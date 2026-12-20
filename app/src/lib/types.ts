@@ -877,16 +877,12 @@ export function defaultStageForStatus(status: ClassStatus): ClassStage {
   return "studying";
 }
 
-/** Trạng thái giáo viên tự chọn được (Cập nhật lớp, Học viên) — các trạng thái học phí do trung tâm đặt. */
-export const TEACHER_STAGES: string[] = [
-  "studying",
-  "paused",
-  "paused_partial",
-  "study_later",
-  "done",
-  "not_studying",
-  "dropped",
-];
+/**
+ * Trạng thái giáo viên tự chọn được (Cập nhật lớp, Học viên): Đang học, Tạm OFF,
+ * Hẹn học sau, DONE, Rớt lớp. Các trạng thái học phí, "Tạm OFF – Chưa hoàn
+ * thành HP" và "Không học" do trung tâm đặt.
+ */
+export const TEACHER_STAGES: string[] = ["studying", "paused", "study_later", "done", "dropped"];
 
 /** Báo trước bấy nhiêu ngày khi lớp Tạm OFF sắp tới hạn quay lại. */
 export const PAUSE_RETURN_WARNING_DAYS = 7;

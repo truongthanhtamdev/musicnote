@@ -1142,7 +1142,7 @@ export async function awardMissingForClassAction(classId: number): Promise<{ tri
 
 /**
  * Giáo viên tự đổi trạng thái khách của mình ngay ở trang Học viên: cho Tạm
- * OFF / Hẹn học sau, DONE, Không học, Rớt lớp, hoặc cho học lại. Các trạng
+ * OFF / Hẹn học sau, DONE, Rớt lớp, hoặc cho học lại. Các trạng
  * thái học phí (chưa đóng / chưa hoàn thành HP…) vẫn do trung tâm đặt.
  */
 export async function teacherSetStageAction(
@@ -1416,7 +1416,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
   const stage = String(formData.get("stage") || main.stage);
   if (!CLASS_STAGES.some((s) => s.value === stage)) return { error: "Trạng thái không hợp lệ" };
   if (isTeacher && stage !== main.stage && !TEACHER_STAGES.includes(stage)) {
-    return { error: "Trạng thái này do trung tâm đặt — giáo viên chọn Đang học, Tạm OFF, Hẹn học sau, DONE, Không học hoặc Rớt lớp" };
+    return { error: "Trạng thái này do trung tâm đặt — giáo viên chọn Đang học, Tạm OFF, Hẹn học sau, DONE hoặc Rớt lớp" };
   }
   // Lớp Tạm OFF nhập từ file thường chưa có lịch: cho học lại mà không xếp lịch
   // thì lớp không nằm trong lịch dạy nào, không ai điểm danh được.

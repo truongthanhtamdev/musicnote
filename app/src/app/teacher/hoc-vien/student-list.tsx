@@ -321,7 +321,7 @@ function DropTrialButton({ classId, name }: { classId: number; name: string }) {
   );
 }
 
-/** Giáo viên tự đổi trạng thái khách: Tạm OFF, Hẹn học sau, DONE, Không học, Rớt lớp, học lại. */
+/** Giáo viên tự đổi trạng thái khách: Tạm OFF, Hẹn học sau, DONE, Rớt lớp, học lại. */
 function StageChanger({ classId, stage, pausedUntil }: { classId: number; stage: string; pausedUntil: string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(stage);
