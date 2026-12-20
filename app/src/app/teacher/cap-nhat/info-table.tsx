@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { teacherSaveClassInfoAction } from "@/actions/classes";
 import type { FormState } from "@/actions/teachers";
 import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, TEACHER_STAGES, classStage } from "@/lib/types";
@@ -119,7 +119,14 @@ function RowForm({ row }: { row: InfoRow }) {
       </div>
 
       <form
-        action={formAction}
+        // Không dùng action={...}: React 19 tự đặt lại form sau khi lưu, làm các ô
+        // chọn (trạng thái, thứ, giờ) hiện lại giá trị lúc mới mở trang dù máy chủ
+        // đã lưu đúng — giáo viên tưởng lưu không ăn. Gửi tay thì giữ nguyên.
+        onSubmit={(e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          startTransition(() => formAction(fd));
+        }}
         onChange={() => setDirty(true)}
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0"
       >

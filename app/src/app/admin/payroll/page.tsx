@@ -182,7 +182,7 @@ export default async function PayrollPage({
                         {formatVND(r.pay_per_session)}
                         <span className="text-ink-400">/60&apos;</span>
                         {r.by_duration.map((d) => (
-                          <span key={d.minutes} className="block text-[11px] text-ink-500">
+                          <span key={`${d.minutes}-${d.unit}`} className="block text-[11px] text-ink-500">
                             {d.count} buổi {d.minutes}&apos; × {formatVND(d.unit)}
                           </span>
                         ))}

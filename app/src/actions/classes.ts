@@ -1564,6 +1564,13 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
 
   if (stage !== main.stage) {
     applyStage(main.id, stage, pausedUntil);
+    // Mọi buổi trên thẻ là của cùng một khách: đổi trạng thái thì đổi hết, kể cả
+    // buổi đang lệch trạng thái (VD một dòng Rớt lớp, một dòng Đang học).
+    const info = classStage(stage);
+    const setStage = db.prepare("UPDATE classes SET stage = ?, status = ?, paused_until = ? WHERE id = ? AND stage <> ?");
+    for (const r of rows) {
+      if (r.id !== main.id && !removeIds.includes(r.id)) setStage.run(info.value, info.status, info.paused ? pausedUntil : null, r.id, info.value);
+    }
     changes.push(`trạng thái ${classStage(main.stage).label} → ${classStage(stage).label}`);
   } else if (classStage(stage).paused && pausedUntil !== (main.paused_until ?? null)) {
     db.prepare("UPDATE classes SET paused_until = ? WHERE id = ?").run(pausedUntil, main.id);
