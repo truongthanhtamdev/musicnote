@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   // Khai cả hai để lần xác minh nào hỏng thì còn đường kia.
   verification: { other: { "msvalidate.01": "492642B0FA42F9A2FD0643DBD97707FD" } },
   // Cài thành app trên iPhone ("Thêm vào MH chính"): mở toàn màn hình, tên ngắn.
-  appleWebApp: { capable: true, title: "Piano Guitar Đệm Hát", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Trung Tâm OT", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

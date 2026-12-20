@@ -8,9 +8,10 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/app",
-    name: "Piano Guitar Đệm Hát",
-    short_name: "PGĐH",
-    description: "Lịch học, điểm danh, học phí và quản lý lớp của trung tâm Piano Guitar Đệm Hát.",
+    // Tên app trên CH Play và dưới icon trên điện thoại.
+    name: "Trung Tâm OT",
+    short_name: "Trung Tâm OT",
+    description: "Trung Tâm OT — lịch học, điểm danh, học phí và tiến độ học Piano, Guitar, Đệm hát.",
     lang: "vi",
     start_url: "/login?source=app",
     scope: "/",
