@@ -26,23 +26,37 @@ export default function EditClassForm({ cls, channels = [] }: { cls: ClassRow; c
     <form action={formAction} className="space-y-3">
       <input type="hidden" name="id" value={cls.id} />
       <div className="grid grid-cols-2 gap-3">
-        <input
-          name="student_name"
-          defaultValue={cls.student_name}
-          required
-          placeholder="Tên học sinh"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm col-span-2"
-        />
+        {/* Tên PH/Học viên (người đóng học phí) bắt buộc; Tên học sinh chỉ điền khi
+            học viên là bé (khác người đóng tiền). */}
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-customer">
+            Tên PH/Học viên <span className="text-coral-500">*</span>
+          </label>
+          <input
+            id="ec-customer"
+            name="customer_name"
+            defaultValue={cls.guardian_name || cls.student_name}
+            required
+            placeholder="VD: MS Trần Thị Thủy"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-child">
+            Tên học sinh <span className="text-ink-400">(không bắt buộc)</span>
+          </label>
+          <input
+            id="ec-child"
+            name="child_name"
+            defaultValue={cls.guardian_name ? cls.student_name : ""}
+            placeholder="Điền khi học viên là bé"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
         <input
           name="student_phone"
           defaultValue={cls.student_phone || ""}
           placeholder="SĐT học sinh/PH"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
-        <input
-          name="guardian_name"
-          defaultValue={cls.guardian_name || ""}
-          placeholder="Tên khách hàng (người đóng học phí)"
           className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
         />
         <input

@@ -20,6 +20,7 @@ import { db } from "@/lib/db";
 import { LANGUAGE_LABELS, parseLanguages, parseSubjects, MANAGE_ROLES, TRIAL_SESSION_RATE, isPaidSession, personKey, customerGroupKey, familyKey } from "@/lib/types";
 import { TeacherScheduleGrid } from "@/components/teacher-schedule-grid";
 import TeacherClassList from "./class-list";
+import ClassExcelPanel from "../class-excel-panel";
 import { AttendanceStatusCell } from "@/components/attendance-status-cell";
 import { IconCalendarCheck, IconChevronLeft, IconClasses, IconClock, IconWallet } from "@/components/icons";
 import {
@@ -226,6 +227,13 @@ export default async function TeacherDetailPage({
           />
         </Card>
       </div>
+
+      <Card padded={false}>
+        <CardHeader title="Excel lớp của giáo viên" />
+        <div className="p-4 sm:p-5">
+          <ClassExcelPanel teacherId={teacher.id} teacherName={teacher.name} />
+        </div>
+      </Card>
 
       <Card padded={false}>
         <CardHeader

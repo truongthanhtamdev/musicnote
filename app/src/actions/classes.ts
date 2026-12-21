@@ -46,6 +46,7 @@ import {
 import type { FormState } from "./teachers";
 import { nextClassCode } from "@/lib/class-code";
 import { applyStage, autoStage, stageSiblingIds, TRIAL_STAGES } from "@/lib/class-stage";
+import { readTeacherClassesXlsx, type ClassXlsxRow } from "@/lib/class-excel";
 
 function notifyTeacherOfAssignment(params: {
   teacherId: number;
@@ -463,12 +464,24 @@ export async function updateClassAction(
 ): Promise<FormState> {
   const id = Number(formData.get("id"));
   const session = await assertClassEditorOrTeacher(id);
-  const studentName = String(formData.get("student_name") || "").trim();
+  // Form quản lý: "Tên PH/Học viên" (customer_name, bắt buộc) + "Tên học sinh"
+  // (child_name, không bắt buộc). Có tên bé thì bé là học viên, người kia là
+  // phụ huynh; không thì Tên PH/Học viên chính là học viên. Form giáo viên vẫn
+  // gửi student_name (tên riêng giáo viên thấy).
+  const customerField = formData.has("customer_name");
+  const customerName = String(formData.get("customer_name") || "").trim();
+  const childName = String(formData.get("child_name") || "").trim();
+  if (customerField && !customerName) return { error: "Nhập Tên PH/Học viên" };
+  const studentName = customerField ? childName || customerName : String(formData.get("student_name") || "").trim();
   const studentPhone = phoneWithDialCode(
     String(formData.get("student_phone") || ""),
     formData.has("country") ? canonicalCountry(String(formData.get("country") || "")) : null
   );
-  const guardianName = String(formData.get("guardian_name") || "").trim();
+  const guardianName = customerField
+    ? childName && childName !== customerName
+      ? customerName
+      : ""
+    : String(formData.get("guardian_name") || "").trim();
   const facebookUrl = normalizeFacebookUrl(String(formData.get("facebook_url") || ""));
   const level = String(formData.get("level") || "").trim();
   const subject = canonicalSubject(String(formData.get("subject") || "")) || "Guitar";
@@ -654,6 +667,93 @@ export async function adjustPackageUsedAction(packageId: number, used: number | 
   revalidatePath("/teacher/schedule");
 }
 
+type PackagePlan = { packageId: number; newCourse: boolean; newCourseUsed: number; over: number };
+
+/**
+ * Ghi số buổi đăng ký / tặng / số khóa / đã học cho gói của một lớp (tạo gói
+ * nếu lớp chưa có). Dùng chung cho ô "Cập nhật gói học" và nhập Excel lớp của
+ * giáo viên. Gọi trong transaction.
+ *
+ * Tăng "Số khóa" = khách đăng ký khóa mới: số buổi đã học đếm lại cho khóa mới
+ * (buổi học vượt khóa cũ chuyển sang), ngày bắt đầu khóa là hôm nay, mốc khóa
+ * cũ vào lịch sử để buổi cũ giữ số cũ. Admin gõ số khác thì theo số admin gõ.
+ * Không đổi khóa thì chỉ ghi mốc "đã học" khi khác số đang đếm được.
+ */
+function writePackageNumbers(
+  classId: number,
+  currentPackageId: number | null,
+  o: { totalSessions: number; bonusSessions: number; courseCount: number; used: number; usedRaw: string },
+  /** Các buổi khác cùng khách gắn luôn vào gói mới tạo. */
+  alsoIds: number[] = []
+): PackagePlan {
+  type OldPkg = {
+    course_count: number;
+    total_sessions: number;
+    bonus_sessions: number;
+    used_override: number | null;
+    used_override_set_at: string | null;
+    override_history: string | null;
+  };
+  const oldPkg = currentPackageId
+    ? (db
+        .prepare(
+          "SELECT course_count, total_sessions, bonus_sessions, used_override, used_override_set_at, override_history FROM packages WHERE id = ?"
+        )
+        .get(currentPackageId) as OldPkg | undefined)
+    : undefined;
+  const oldCounted = currentPackageId ? (getPackageProgressBatch([currentPackageId]).get(currentPackageId)?.used ?? 0) : 0;
+  const newCourse = !!oldPkg && o.courseCount > oldPkg.course_count;
+  const usedTyped = o.usedRaw !== "" && o.used !== oldCounted;
+  const newCourseUsed = newCourse
+    ? usedTyped
+      ? o.used
+      : Math.max(0, oldCounted - (oldPkg!.total_sessions + oldPkg!.bonus_sessions))
+    : o.used;
+
+  let packageId = currentPackageId;
+  if (packageId) {
+    db.prepare("UPDATE packages SET total_sessions = ?, bonus_sessions = ?, course_count = ? WHERE id = ?").run(
+      o.totalSessions,
+      o.bonusSessions,
+      o.courseCount,
+      packageId
+    );
+  } else {
+    packageId = Number(
+      db
+        .prepare("INSERT INTO packages (total_sessions, bonus_sessions, course_count, started_at) VALUES (?, ?, ?, ?)")
+        .run(o.totalSessions, o.bonusSessions, o.courseCount, todayISO()).lastInsertRowid
+    );
+    const setPkg = db.prepare("UPDATE classes SET package_id = ? WHERE id = ?");
+    for (const id of new Set([classId, ...alsoIds])) setPkg.run(packageId, id);
+  }
+  if (newCourse && oldPkg) {
+    let history: { value: number; at: string }[] = [];
+    try {
+      history = JSON.parse(oldPkg.override_history || "[]");
+    } catch {
+      history = [];
+    }
+    if (oldPkg.used_override != null && oldPkg.used_override_set_at) {
+      history.push({ value: oldPkg.used_override, at: oldPkg.used_override_set_at });
+    } else {
+      history.push({ value: 0, at: "0000-00-00 00:00:00" });
+    }
+    db.prepare(
+      "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now'), override_history = ?, started_at = ? WHERE id = ?"
+    ).run(newCourseUsed, JSON.stringify(history), todayISO(), packageId);
+  } else {
+    const counted = getPackageProgressBatch([packageId]).get(packageId)?.used ?? 0;
+    if (o.used !== counted) {
+      db.prepare("UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?").run(
+        o.used,
+        packageId
+      );
+    }
+  }
+  return { packageId, newCourse, newCourseUsed, over: newCourseUsed - (o.totalSessions + o.bonusSessions) };
+}
+
 /**
  * Đăng ký / cập nhật gói học của một lớp và ghi nhận luôn học phí đã đóng.
  * Gộp ba việc admin luôn làm cùng một lúc khi khách hàng đóng tiền: số buổi
@@ -703,84 +803,17 @@ export async function saveClassPackageAction(
     | undefined;
   if (!cls) return { error: "Không tìm thấy lớp học" };
 
-  // Tăng "Số khóa đã đăng ký" = khách đăng ký khóa mới: số buổi đã học phải
-  // đếm lại cho khóa mới (buổi học vượt khóa cũ chuyển sang khóa mới), không
-  // để nguyên số của khóa cũ. Admin gõ số khác thì theo số admin gõ.
-  type OldPkg = {
-    course_count: number;
-    total_sessions: number;
-    bonus_sessions: number;
-    used_override: number | null;
-    used_override_set_at: string | null;
-    override_history: string | null;
-  };
-  const oldPkg = cls.package_id
-    ? (db
-        .prepare(
-          "SELECT course_count, total_sessions, bonus_sessions, used_override, used_override_set_at, override_history FROM packages WHERE id = ?"
-        )
-        .get(cls.package_id) as OldPkg | undefined)
-    : undefined;
-  const oldCounted = cls.package_id ? (getPackageProgressBatch([cls.package_id]).get(cls.package_id)?.used ?? 0) : 0;
-  const newCourse = !!oldPkg && courseCount > oldPkg.course_count;
-  const usedTyped = usedRaw !== "" && used !== oldCounted;
-  const newCourseUsed = newCourse
-    ? usedTyped
-      ? used
-      : Math.max(0, oldCounted - (oldPkg!.total_sessions + oldPkg!.bonus_sessions))
-    : used;
-  const over = newCourseUsed - totalAvailable;
-
+  let plan!: PackagePlan;
   db.transaction(() => {
-    let packageId = cls.package_id;
-    if (packageId) {
-      db.prepare(
-        "UPDATE packages SET total_sessions = ?, bonus_sessions = ?, course_count = ? WHERE id = ?"
-      ).run(totalSessions, bonusSessions, courseCount, packageId);
-    } else {
-      const info = db
-        .prepare(
-          "INSERT INTO packages (total_sessions, bonus_sessions, course_count, started_at) VALUES (?, ?, ?, ?)"
-        )
-        .run(totalSessions, bonusSessions, courseCount, todayISO());
-      packageId = Number(info.lastInsertRowid);
-      db.prepare("UPDATE classes SET package_id = ? WHERE id = ?").run(packageId, classId);
-    }
-    // Chỉ ghi mốc "đã học" khi con số admin nhập khác với số đang đếm được —
-    // lưu mà không sửa gì thì gói vẫn tự đếm theo điểm danh như cũ, không bị
-    // đánh dấu là chỉnh tay. Số buổi đã học là một cái MỐC, không phải con số
-    // đóng băng: các buổi điểm danh ghi sau thời điểm này cộng tiếp lên trên.
-    if (newCourse && oldPkg) {
-      // Giữ mốc của khóa cũ trong lịch sử để các buổi cũ vẫn mang đúng số buổi
-      // của khóa cũ (giống lúc tự chuyển khóa ở rollOverPackage).
-      let history: { value: number; at: string }[] = [];
-      try {
-        history = JSON.parse(oldPkg.override_history || "[]");
-      } catch {
-        history = [];
-      }
-      if (oldPkg.used_override != null && oldPkg.used_override_set_at) {
-        history.push({ value: oldPkg.used_override, at: oldPkg.used_override_set_at });
-      } else {
-        history.push({ value: 0, at: "0000-00-00 00:00:00" });
-      }
-      db.prepare(
-        "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now'), override_history = ?, started_at = ? WHERE id = ?"
-      ).run(newCourseUsed, JSON.stringify(history), todayISO(), packageId);
-    } else {
-      const counted = getPackageProgressBatch([packageId]).get(packageId)?.used ?? 0;
-      if (used !== counted) {
-        db.prepare(
-          "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?"
-        ).run(used, packageId);
-      }
-    }
+    plan = writePackageNumbers(classId, cls.package_id, { totalSessions, bonusSessions, courseCount, used, usedRaw });
     if (amount > 0) {
       db.prepare(
         "INSERT INTO payments (class_id, amount, paid_at, note, recorded_by) VALUES (?, ?, ?, ?, ?)"
       ).run(classId, amount, paidAt, note || null, session.userId);
     }
   })();
+
+  const { newCourse, newCourseUsed, over } = plan;
 
   // Khách đóng tiền = chốt lớp. Trước đây chỉ đường ghi tiền ở trang Doanh thu
   // mới cộng thưởng, còn ghi ngay ở đây (đường hay dùng nhất) thì nhân viên
@@ -1826,4 +1859,251 @@ export async function setClassTeacherRateAction(classId: number, rate60: number 
   revalidatePath("/admin/payroll");
   revalidatePath("/teacher/earnings");
   return {};
+}
+
+export interface ClassExcelReport {
+  error?: string;
+  dryRun?: boolean;
+  rows?: number;
+  changes?: { sheet: string; row: number; id: number | null; name: string; items: string[] }[];
+  errors?: { sheet: string; row: number; message: string }[];
+  applied?: number;
+}
+
+/**
+ * Nhập lại file Excel "Lớp của giáo viên" (lib/class-excel.ts): so từng hàng
+ * với dữ liệu hiện tại, liệt kê thay đổi (xem trước), bấm "Cập nhật" mới ghi.
+ * Hàng có lỗi bỏ qua, các hàng khác vẫn ghi. Ghi nhật ký từng lớp đổi.
+ */
+export async function importTeacherClassesAction(_prev: ClassExcelReport, formData: FormData): Promise<ClassExcelReport> {
+  const session = await assertRole(MANAGE_ROLES);
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Chọn file Excel (.xlsx) đã xuất từ trang Giáo viên" };
+  const dryRun = formData.get("commit") !== "1";
+
+  let rows: ClassXlsxRow[];
+  try {
+    rows = await readTeacherClassesXlsx(Buffer.from(await file.arrayBuffer()));
+  } catch (e) {
+    return { error: `Không đọc được file: ${e instanceof Error ? e.message : "lỗi lạ"}` };
+  }
+  if (!rows.length) return { error: "Không thấy hàng nào có cột “ID lớp” — dùng đúng file xuất từ trang Giáo viên" };
+
+  const errors: NonNullable<ClassExcelReport["errors"]> = [];
+  const changes: NonNullable<ClassExcelReport["changes"]> = [];
+  const err = (r: ClassXlsxRow, message: string) => errors.push({ sheet: r.sheet, row: r.row, message });
+  const stageByLabel = new Map(CLASS_STAGES.map((s) => [s.label.toLowerCase(), s.value]));
+  const dayByLabel = new Map(DAY_LABELS.map((l, i) => [l.toLowerCase(), i]));
+  const intOrNull = (v: string) => (v === "" ? null : Number(v.replace(/[^\d-]/g, "")));
+
+  type Plan = {
+    r: ClassXlsxRow;
+    cls: ClassRow;
+    items: string[];
+    set: { student_name: string; guardian_name: string | null; messenger_url: string | null; schedule_type: string; day_of_week: number; start_time: string; duration_minutes: number } | null;
+    stage: string | null;
+    stop: boolean;
+    mergeTo: number | null;
+  };
+  const plans: Plan[] = [];
+  const adds: { r: ClassXlsxRow; anchor: ClassRow; day: number; time: string; duration: number }[] = [];
+  // Gói: các hàng chung một gói phải ghi cùng số; khác nhau thì báo lỗi.
+  const pkgWant = new Map<string, { r: ClassXlsxRow; cls: ClassRow; total: number; used: number; bonus: number; course: number; usedRaw: string }>();
+
+  for (const r of rows) {
+    // --- Thêm buổi cho lớp có sẵn ---
+    if (!r.id) {
+      const anchor = getClass(Number(r.addTo));
+      const day = dayByLabel.get(r.day.toLowerCase());
+      const duration = Number(r.duration) || 60;
+      if (!anchor) err(r, `Không có lớp ID ${r.addTo} để thêm buổi`);
+      else if (day === undefined || !/^\d{1,2}:\d{2}$/.test(r.time)) err(r, "Thêm buổi: cần Thứ (T2…CN) và Giờ (HH:MM)");
+      else adds.push({ r, anchor, day, time: r.time.padStart(5, "0"), duration });
+      continue;
+    }
+    const cls = getClass(Number(r.id));
+    if (!cls) {
+      err(r, `Không tìm thấy lớp ID ${r.id}`);
+      continue;
+    }
+    const items: string[] = [];
+    // Tên: Tên PH/Học viên bắt buộc; có tên học sinh thì bé là học viên.
+    if (!r.customer) {
+      err(r, "Thiếu Tên PH/Học viên");
+      continue;
+    }
+    const student = r.child || r.customer;
+    const guardian = r.child && r.child !== r.customer ? r.customer : null;
+    if (student !== cls.student_name || (guardian ?? null) !== (cls.guardian_name ?? null)) {
+      items.push(`tên ${cls.guardian_name ? `${cls.guardian_name} / ` : ""}${cls.student_name} → ${guardian ? `${guardian} / ` : ""}${student}`);
+    }
+    // Lịch
+    const flexible = /linh/i.test(r.type);
+    let day = cls.day_of_week;
+    let time = cls.start_time;
+    if (!flexible) {
+      const d = dayByLabel.get(r.day.toLowerCase());
+      if (d === undefined || !/^\d{1,2}:\d{2}$/.test(r.time)) {
+        err(r, "Lịch cố định cần Thứ (T2…CN) và Giờ (HH:MM)");
+        continue;
+      }
+      day = d;
+      time = r.time.padStart(5, "0");
+    }
+    const duration = Number(r.duration) || cls.duration_minutes || 60;
+    const nextType = flexible ? "flexible" : "fixed";
+    if (nextType !== cls.schedule_type || (!flexible && (day !== cls.day_of_week || time !== cls.start_time)) || duration !== cls.duration_minutes) {
+      items.push(
+        `lịch ${cls.schedule_type === "fixed" ? `${DAY_LABELS[cls.day_of_week]} ${cls.start_time}` : "Linh động"} (${cls.duration_minutes}') → ${
+          flexible ? "Linh động" : `${DAY_LABELS[day]} ${time}`
+        } (${duration}')`
+      );
+    }
+    // Link nhóm
+    const linkRaw = r.link.trim();
+    const link = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
+    if (linkRaw && !link) {
+      err(r, "Link nhóm chưa đúng");
+      continue;
+    }
+    if ((link ?? null) !== (cls.messenger_url ?? null)) items.push(link ? "đổi link nhóm" : "gỡ link nhóm");
+    // Trạng thái
+    let stage: string | null = null;
+    if (r.stage) {
+      const v = stageByLabel.get(r.stage.toLowerCase());
+      if (!v) {
+        err(r, `Trạng thái “${r.stage}” không có trong danh sách`);
+        continue;
+      }
+      if (v !== cls.stage) {
+        stage = v;
+        items.push(`trạng thái ${classStage(cls.stage).label} → ${classStage(v).label}`);
+      }
+    }
+    // Gói học (chỉ ghi nhận khi cả hàng hợp lệ — xem cuối vòng lặp)
+    let pkgCandidate: { key: string; value: NonNullable<ReturnType<typeof pkgWant.get>> } | null = null;
+    const total = intOrNull(r.total);
+    if (total !== null) {
+      const used = intOrNull(r.used) ?? 0;
+      const bonus = intOrNull(r.bonus) ?? 0;
+      const course = intOrNull(r.course) ?? 1;
+      if (![total, used, bonus, course].every((n) => Number.isInteger(n) && n >= 0) || total < 1 || course < 1) {
+        err(r, "Số buổi / đã học / tặng / số khóa phải là số nguyên (số buổi, số khóa từ 1)");
+        continue;
+      }
+      const key = cls.package_id ? `p${cls.package_id}` : `c${cls.id}`;
+      const prev = pkgWant.get(key);
+      if (prev && (prev.total !== total || prev.used !== used || prev.bonus !== bonus || prev.course !== course)) {
+        err(r, `Các buổi chung gói ghi số khác nhau (so với hàng ${prev.r.row} sheet ${prev.r.sheet}) — sửa cho giống nhau`);
+        continue;
+      }
+      if (!prev) pkgCandidate = { key, value: { r, cls, total, used, bonus, course, usedRaw: r.used } };
+    }
+    const stop = /^x$/i.test(r.stop.trim());
+    if (stop) items.push("ngừng buổi này");
+    const mergeTo = r.mergeTo ? Number(r.mergeTo) : null;
+    if (mergeTo) {
+      const t = getClass(mergeTo);
+      if (!t || mergeTo === cls.id) {
+        err(r, `Gộp vào lớp ID ${r.mergeTo}: không có lớp này`);
+        continue;
+      }
+      items.push(`gộp vào ${t.guardian_name || t.student_name} (ID ${mergeTo})`);
+    }
+    if (pkgCandidate) pkgWant.set(pkgCandidate.key, pkgCandidate.value);
+    const nameOrSchedOrLink = items.some((t) => /^(tên|lịch|đổi link|gỡ link)/.test(t));
+    plans.push({
+      r,
+      cls,
+      items,
+      set: nameOrSchedOrLink
+        ? { student_name: student, guardian_name: guardian, messenger_url: link, schedule_type: nextType, day_of_week: flexible ? -1 : day, start_time: flexible ? "" : time, duration_minutes: duration }
+        : null,
+      stage,
+      stop,
+      mergeTo,
+    });
+  }
+
+  // Gói: chỉ những gói có số khác hiện tại.
+  const progress = getPackageProgressBatch(
+    [...pkgWant.values()].map((p) => p.cls.package_id).filter((x): x is number => x != null)
+  );
+  const pkgPlans = [...pkgWant.values()].filter((w) => {
+    const p = w.cls.package_id ? progress.get(w.cls.package_id) : undefined;
+    if (!p) return true;
+    return p.registered !== w.total || p.bonus !== w.bonus || p.courseCount !== w.course || p.used !== w.used;
+  });
+  for (const w of pkgPlans) {
+    const p = w.cls.package_id ? progress.get(w.cls.package_id) : undefined;
+    const text = p
+      ? `gói ${p.registered}+${p.bonus} tặng, khóa ${p.courseCount}, đã học ${p.used} → ${w.total}+${w.bonus} tặng, khóa ${w.course}, đã học ${w.used}`
+      : `tạo gói ${w.total} buổi${w.bonus ? ` + ${w.bonus} tặng` : ""}, khóa ${w.course}, đã học ${w.used}`;
+    const plan = plans.find((x) => x.r === w.r);
+    if (plan) plan.items.push(text);
+  }
+
+  for (const pl of plans) {
+    if (pl.items.length) {
+      changes.push({ sheet: pl.r.sheet, row: pl.r.row, id: pl.cls.id, name: pl.cls.guardian_name || pl.cls.student_name, items: pl.items });
+    }
+  }
+  for (const a of adds) {
+    changes.push({
+      sheet: a.r.sheet,
+      row: a.r.row,
+      id: null,
+      name: a.anchor.guardian_name || a.anchor.student_name,
+      items: [`thêm buổi ${DAY_LABELS[a.day]} ${a.time} (${a.duration}') cho lớp ID ${a.anchor.id}`],
+    });
+  }
+
+  if (dryRun) return { dryRun: true, rows: rows.length, changes, errors };
+
+  // --- Ghi ---
+  let applied = 0;
+  for (const pl of plans) {
+    if (!pl.set) continue;
+    const before = getClass(pl.cls.id);
+    db.prepare(
+      `UPDATE classes SET student_name = ?, guardian_name = ?, messenger_url = ?, schedule_type = ?, day_of_week = ?, start_time = ?, duration_minutes = ? WHERE id = ?`
+    ).run(pl.set.student_name, pl.set.guardian_name, pl.set.messenger_url, pl.set.schedule_type, pl.set.day_of_week, pl.set.start_time, pl.set.duration_minutes, pl.cls.id);
+    restartScheduleIfDayChanged(pl.cls.id, before, { scheduleType: pl.set.schedule_type, dayOfWeek: pl.set.day_of_week });
+  }
+  for (const w of pkgPlans) {
+    const fresh = getClass(w.cls.id);
+    db.transaction(() =>
+      writePackageNumbers(
+        w.cls.id,
+        fresh?.package_id ?? null,
+        { totalSessions: w.total, bonusSessions: w.bonus, courseCount: w.course, used: w.used, usedRaw: w.usedRaw },
+        fresh && !fresh.package_id ? listPackageSlots(fresh).map((c) => c.id) : []
+      )
+    )();
+  }
+  for (const pl of plans) if (pl.stage) applyStage(pl.cls.id, pl.stage);
+  for (const pl of plans) if (pl.stop) await endWeeklySlotAction(pl.cls.id, true);
+  for (const a of adds) {
+    const fd = new FormData();
+    fd.set("class_id", String(a.anchor.id));
+    fd.set("day_of_week", String(a.day));
+    fd.set("start_time", a.time);
+    fd.set("duration_minutes", String(a.duration));
+    const res = await addWeeklySlotAction({}, fd);
+    if (res.error) errors.push({ sheet: a.r.sheet, row: a.r.row, message: `Thêm buổi: ${res.error}` });
+  }
+  for (const pl of plans) {
+    if (!pl.mergeTo) continue;
+    const res = await mergeClassIntoAction(pl.cls.id, pl.mergeTo);
+    if (res.error) errors.push({ sheet: pl.r.sheet, row: pl.r.row, message: `Gộp: ${res.error}` });
+  }
+  for (const c of changes) {
+    applied++;
+    logAudit(session, "lop_hoc", `Nhập Excel lớp — ${c.name}${c.id ? ` (ID ${c.id})` : ""}: ${c.items.join("; ")}`);
+  }
+  for (const pl of plans) autoStage(pl.cls.id);
+
+  revalidatePath("/admin", "layout");
+  revalidatePath("/teacher", "layout");
+  return { dryRun: false, rows: rows.length, changes, errors, applied };
 }

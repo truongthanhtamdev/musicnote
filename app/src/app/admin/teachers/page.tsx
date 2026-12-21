@@ -6,6 +6,7 @@ import { IconTeacher } from "@/components/icons";
 import { btn, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import NewTeacherForm from "./new-teacher-form";
 import TeacherTable, { type TeacherLine } from "./teacher-table";
+import ClassExcelPanel from "./class-excel-panel";
 import { teacherScores } from "@/lib/teacher-score";
 
 export default async function TeachersPage() {
@@ -68,6 +69,13 @@ export default async function TeachersPage() {
         ) : (
           <TeacherTable teachers={lines} isAdmin={isAdmin} canScore={canScore} />
         )}
+      </Card>
+
+      <Card padded={false}>
+        <CardHeader title="Excel lớp của giáo viên" />
+        <div className="p-4 sm:p-5">
+          <ClassExcelPanel />
+        </div>
       </Card>
 
       {isAdmin && (
