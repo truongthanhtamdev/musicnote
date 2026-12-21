@@ -1,6 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { foldVietnamese } from "@/lib/format";
 import { assignTeacherAction } from "@/actions/classes";
 import { IconCheckCircle } from "@/components/icons";
 
@@ -27,10 +28,25 @@ export default function AssignRow({
   subject: string;
 }) {
   const [isPending, startTransition] = useTransition();
+  // Gõ tên riêng (VD "Vân", "duy") là lọc ra giáo viên — tên đầy đủ bắt đầu bằng họ nên khó tìm bằng mắt.
+  const [q, setQ] = useState("");
+  const needle = foldVietnamese(q.trim());
+  const shown = needle ? teachers.filter((t) => foldVietnamese(t.name).includes(needle)) : teachers;
 
   return (
     <div className="flex flex-wrap gap-2">
-      {teachers.map((t, i) => {
+      {teachers.length > 2 && (
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Gõ tên giáo viên…"
+          aria-label="Tìm giáo viên theo tên"
+          className="w-full sm:w-56 rounded-xl border border-navy-200 bg-white px-3 py-2 text-sm"
+        />
+      )}
+      {needle && shown.length === 0 && <p className="text-sm text-ink-400 self-center">Không có giáo viên tên “{q}”.</p>}
+      {shown.map((t, i) => {
         const fits = t.available && t.speaksLanguage && t.teachesSubject;
         // Gộp lý do thành một dòng: tách nhiều mẩu thì trên điện thoại mỗi
         // mẩu tự xuống hàng thành cột hẹp, nhìn rất rối.
@@ -53,7 +69,7 @@ export default function AssignRow({
           >
             {fits && <IconCheckCircle className="w-4 h-4 shrink-0" />}
             <span>
-              {i === 0 && fits && (
+              {i === 0 && fits && !needle && (
                 <span className="mr-1 rounded-md bg-wood-500 px-1.5 py-0.5 text-[10px] font-bold text-white">Gợi ý #1</span>
               )}
               {t.name}

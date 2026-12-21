@@ -1,6 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { foldVietnamese } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { assignTeacherAction } from "@/actions/classes";
 import DeleteClassButton from "../delete-class-button";
@@ -37,9 +38,21 @@ export default function ClassActions({
 }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  // Gõ tên riêng để lọc danh sách giáo viên trong ô chọn (giáo viên đang dạy lớp luôn còn trong danh sách).
+  const [q, setQ] = useState("");
+  const needle = foldVietnamese(q.trim());
+  const options = needle ? teachers.filter((t) => t.id === teacherId || foldVietnamese(t.name).includes(needle)) : teachers;
 
   return (
     <div className="flex items-center gap-2 flex-wrap justify-end">
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Tìm GV…"
+        aria-label="Tìm giáo viên theo tên"
+        className="w-28 rounded-xl border border-navy-200 px-2 py-1.5 text-sm"
+      />
       <select
         // Đổi key khi giáo viên đổi để ô chọn hiện đúng người sau khi lưu.
         key={teacherId ?? "none"}
@@ -53,7 +66,8 @@ export default function ClassActions({
         className="rounded-xl border border-navy-200 px-2 py-1.5 text-sm"
       >
         <option value="">Chưa xếp GV</option>
-        {teachers.map((t) => (
+        {needle && options.every((t) => t.id === teacherId) && <option disabled>Không có GV tên “{q}”</option>}
+        {options.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name} {t.available ? "" : "(bận giờ này)"}
           </option>
