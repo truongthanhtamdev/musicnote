@@ -46,7 +46,7 @@ import {
 import type { FormState } from "./teachers";
 import { nextClassCode } from "@/lib/class-code";
 import { applyStage, autoStage, stageSiblingIds, TRIAL_STAGES } from "@/lib/class-stage";
-import { parseScheduleText, readTeacherClassesXlsx, scheduleText, type ClassXlsxRow } from "@/lib/class-excel";
+import { parseScheduleCells, readTeacherClassesXlsx, scheduleCells, scheduleText, type ClassXlsxRow } from "@/lib/class-excel";
 
 function notifyTeacherOfAssignment(params: {
   teacherId: number;
@@ -1947,12 +1947,16 @@ export async function importTeacherClassesAction(_prev: ClassExcelReport, formDa
     }
 
     // Lịch học — ô không đổi so với lúc xuất thì bỏ qua (kể cả lịch cũ đang lệch).
-    const scheduleUnchanged = r.schedule.trim().replace(/\s+/g, " ") === scheduleText(list);
-    const wanted = scheduleUnchanged ? [] : parseScheduleText(r.schedule);
-    if (wanted === null) {
-      fail(`Lịch học “${r.schedule}” chưa đúng — ghi kiểu “T2 19:00, T5 19:30” hoặc “Linh động”`);
+    const cur = scheduleCells(list);
+    const norm = (v: string) => v.trim().replace(/\s+/g, " ").toUpperCase();
+    const rowDays = [r.day1, r.day2, r.day3, r.day4];
+    const scheduleUnchanged = rowDays.every((d, i) => norm(d) === norm(cur.days[i] ?? "")) && norm(r.time) === norm(cur.time);
+    const parsed = scheduleUnchanged ? { slots: [] } : parseScheduleCells(rowDays, r.time);
+    if ("error" in parsed) {
+      fail(`Lịch học: ${parsed.error}`);
       continue;
     }
+    const wanted = parsed.slots;
     const keys = wanted.map((w) => `${w.day}|${w.time}`);
     if (!scheduleUnchanged && new Set(keys).size !== keys.length) {
       fail("Lịch học có hai buổi trùng thứ và giờ");

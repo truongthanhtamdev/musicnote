@@ -3,6 +3,7 @@ import { db } from "./db";
 import { getPackageProgressForClasses, listClassesForTeacher } from "./queries";
 import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, DURATION_OPTIONS, classStage, customerGroupKey, type ClassRow } from "./types";
 import { todayISO } from "./format";
+import { parseDay, parseTimes } from "./center-sheet";
 
 /**
  * Excel "Lớp của giáo viên": mỗi giáo viên một sheet, MỖI HỌC VIÊN MỘT DÒNG
@@ -18,7 +19,11 @@ export const CLASS_XLSX_COLUMNS = [
   { key: "stage", header: "Trạng thái", width: 26 },
   { key: "child", header: "Tên học sinh", width: 22 },
   { key: "customer", header: "Tên PH/Học viên (*)", width: 28 },
-  { key: "schedule", header: "Lịch học (VD: T2 19:00, T5 19:30 — hoặc Linh động)", width: 30 },
+  { key: "day1", header: "LỊCH 1", width: 7 },
+  { key: "day2", header: "LỊCH 2", width: 7 },
+  { key: "day3", header: "LỊCH 3", width: 7 },
+  { key: "day4", header: "LỊCH 4", width: 7 },
+  { key: "time", header: "GIỜ HỌC (VD 9H / 8H — hoặc LINH ĐỘNG)", width: 16 },
   { key: "duration", header: "Thời lượng (phút)", width: 10 },
   { key: "link", header: "Link nhóm Messenger", width: 40 },
   { key: "total", header: "Số buổi đã đăng ký", width: 11 },
@@ -71,28 +76,54 @@ export function scheduleText(list: ClassRow[]): string {
   return fixed.length ? fixed.map((c) => `${DAY_LABELS[c.day_of_week]} ${c.start_time}`).join(", ") : "Linh động";
 }
 
-const PART = /^(T[2-7]|CN|THỨ ?[2-7]|CHỦ ?NHẬT)\s*[-:]?\s*(\d{1,2})(?:[:hH.](\d{2}))?$/i;
+/** "19:00" → "19H", "08:30" → "8H30" — đúng kiểu ô GIỜ HỌC trong file trung tâm. */
+function hourLabel(t: string): string {
+  const [h, m] = t.split(":");
+  return `${Number(h)}H${m === "00" ? "" : m}`;
+}
 
-/** Đọc ô lịch học: null = sai định dạng; [] = Linh động. */
-export function parseScheduleText(text: string): { day: number; time: string }[] | null {
-  const t = text.trim();
-  if (!t || /linh/i.test(t)) return [];
-  const out: { day: number; time: string }[] = [];
-  const parts = t
-    .split(/[,;\n]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-  for (const part of parts) {
-    const m = PART.exec(part);
-    if (!m) return null;
-    const dayRaw = m[1].toUpperCase().replace(/ /g, "");
-    const day = dayRaw === "CN" || dayRaw === "CHỦNHẬT" ? 0 : Number(dayRaw.replace(/\D/g, "")) - 1;
-    const h = Number(m[2]);
-    const mm = Number(m[3] ?? 0);
-    if (h > 23 || mm > 59 || day < 0 || day > 6) return null;
-    out.push({ day, time: `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}` });
+/**
+ * Lịch theo mẫu file trung tâm: LỊCH 1..4 là thứ (T2…CN), GIỜ HỌC một giờ
+ * chung ("9H") hoặc mỗi buổi một giờ theo thứ tự ("9H / 8H"); không có buổi cố
+ * định thì GIỜ HỌC ghi "LINH ĐỘNG".
+ */
+export function scheduleCells(list: ClassRow[]): { days: string[]; time: string } {
+  const fixed = list
+    .filter((c) => c.schedule_type === "fixed")
+    .sort((a, b) => DAY_ORDER.indexOf(a.day_of_week) - DAY_ORDER.indexOf(b.day_of_week) || a.start_time.localeCompare(b.start_time));
+  if (!fixed.length) return { days: ["", "", "", ""], time: "LINH ĐỘNG" };
+  const days = fixed.map((c) => DAY_LABELS[c.day_of_week]);
+  const times = fixed.map((c) => hourLabel(c.start_time));
+  return {
+    days: [...days.slice(0, 3), days.slice(3).join(", "), "", "", ""].slice(0, 4),
+    time: new Set(times).size === 1 ? times[0] : times.join(" / "),
+  };
+}
+
+/** Đọc LỊCH 1..4 + GIỜ HỌC: null = sai (kèm lý do); [] = Linh động. */
+export function parseScheduleCells(
+  dayCells: string[],
+  timeCell: string
+): { slots: { day: number; time: string }[] } | { error: string } {
+  const days: number[] = [];
+  for (const raw of dayCells) {
+    for (const part of raw.split(/[,;/]+/).map((x) => x.trim()).filter(Boolean)) {
+      const d = parseDay(part.replace(/^THỨ\s*/i, "T").replace(/^CHỦ\s*NHẬT$/i, "CN"));
+      if (d === null) return { error: `“${part}” không phải thứ — ghi T2…T7 hoặc CN` };
+      days.push(d);
+    }
   }
-  return out;
+  if (!days.length) {
+    if (!timeCell.trim() || /linh/i.test(timeCell)) return { slots: [] };
+    return { error: "Có GIỜ HỌC nhưng chưa ghi LỊCH (thứ) — khách hẹn từng buổi thì ghi LINH ĐỘNG" };
+  }
+  // "19:00" cũng nhận như "19H00".
+  const times = parseTimes(timeCell.replace(/(\d{1,2}):(\d{2})/g, "$1H$2"));
+  if (!times.length) return { error: `GIỜ HỌC “${timeCell}” chưa đúng — ghi kiểu 9H, 16H30 hoặc 9H / 8H` };
+  if (times.length > 1 && times.length !== days.length) {
+    return { error: `Có ${days.length} buổi nhưng GIỜ HỌC ghi ${times.length} giờ — ghi một giờ chung hoặc đủ giờ từng buổi` };
+  }
+  return { slots: days.map((day, i) => ({ day, time: times[i] ?? times[0] })) };
 }
 
 /** Thứ tự hiện: theo tên khách để dễ tìm. */
@@ -108,6 +139,7 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
   const lists = wb.addWorksheet("DanhMuc", { state: "veryHidden" });
   CLASS_STAGES.forEach((s, i) => (lists.getCell(i + 1, 1).value = s.label));
   DURATION_OPTIONS.forEach((d, i) => (lists.getCell(i + 1, 2).value = d));
+  DAY_ORDER.forEach((d, i) => (lists.getCell(i + 1, 3).value = DAY_LABELS[d]));
 
   const used = new Set<string>(["danhmuc"]);
   const teachers = db
@@ -128,8 +160,8 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
         "KHÔNG sửa cột ID lớp. Tên PH/Học viên bắt buộc; Tên học sinh chỉ điền khi học viên là bé.",
     ]);
     ws.addRow([
-      "Lịch học: các buổi cách nhau dấu phẩy, VD 'T2 19:00, T5 19:30' — thêm buổi thì ghi thêm, bỏ buổi thì xoá đi, đổi giờ thì sửa giờ; " +
-        "khách hẹn từng buổi thì ghi 'Linh động'. Gộp: ghi ID lớp của khách muốn gộp vào.",
+      "LỊCH 1-4: thứ học (T2…CN). GIỜ HỌC: một giờ chung (9H) hoặc mỗi buổi một giờ theo thứ tự (9H / 8H). Thêm buổi thì ghi thêm thứ, " +
+        "bỏ buổi thì xoá thứ đi; khách hẹn từng buổi thì để trống LỊCH và ghi LINH ĐỘNG. Gộp: ghi ID lớp của khách muốn gộp vào.",
     ]);
     const head = ws.addRow(CLASS_XLSX_COLUMNS.map((c) => c.header));
     head.eachCell((c) => {
@@ -145,12 +177,14 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
       const p = c.package_id ? progress.get(c.package_id) : undefined;
       // Tên bé chỉ ghi khi khác tên phụ huynh (không lặp tên ở hai cột).
       const child = c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? c.student_name : "";
+      const sc = scheduleCells(list);
       const r = ws.addRow([
         list.map((x) => x.id).join(", "),
         classStage(c.stage).label,
         child,
         c.guardian_name || c.student_name,
-        scheduleText(list),
+        ...sc.days,
+        sc.time,
         c.duration_minutes || 60,
         list.find((x) => x.messenger_url)?.messenger_url ?? "",
         p?.registered ?? "",
@@ -163,17 +197,21 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
         t.name,
       ]);
       r.getCell(1).numFmt = "@";
-      r.getCell(5).numFmt = "@";
-      for (const i of [1, 13, 14, 15]) {
+      r.getCell(9).numFmt = "@";
+      for (const i of [1, 17, 18, 19]) {
         r.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILLS.readonly } };
         r.getCell(i).font = { color: { argb: "FF5B6577" } };
       }
-      r.getCell(12).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILLS.action } };
+      r.getCell(16).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILLS.action } };
     }
     const last = HEADER_ROW + groups.length + 20;
     for (let n = HEADER_ROW + 1; n <= last; n++) {
       ws.getCell(n, 2).dataValidation = { type: "list", allowBlank: true, formulae: [`DanhMuc!$A$1:$A$${CLASS_STAGES.length}`] };
-      ws.getCell(n, 6).dataValidation = { type: "list", allowBlank: true, formulae: [`DanhMuc!$B$1:$B$${DURATION_OPTIONS.length}`] };
+      for (const col of [5, 6, 7, 8]) {
+        ws.getCell(n, col).dataValidation = { type: "list", allowBlank: true, formulae: ["DanhMuc!$C$1:$C$7"] };
+      }
+      ws.getCell(n, 9).numFmt = "@";
+      ws.getCell(n, 10).dataValidation = { type: "list", allowBlank: true, formulae: [`DanhMuc!$B$1:$B$${DURATION_OPTIONS.length}`] };
     }
     ws.eachRow((row) => {
       row.eachCell((cell) => {
