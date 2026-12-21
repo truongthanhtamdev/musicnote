@@ -74,7 +74,9 @@ export default async function TeachersPage() {
       <Card padded={false}>
         <CardHeader title="Excel lớp của giáo viên" />
         <div className="p-4 sm:p-5">
-          <ClassExcelPanel />
+          <ClassExcelPanel
+            teachers={lines.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name, count: t.classCount }))}
+          />
         </div>
       </Card>
 

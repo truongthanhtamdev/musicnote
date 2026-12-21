@@ -8,7 +8,19 @@ import { btn, field } from "@/components/ui";
  * Xuất Excel lớp của giáo viên → sửa trên file → tải lên lại. Luôn "Xem trước"
  * để soát danh sách thay đổi rồi mới bấm "Cập nhật vào hệ thống".
  */
-export default function ClassExcelPanel({ teacherId, teacherName }: { teacherId?: number; teacherName?: string }) {
+export default function ClassExcelPanel({
+  teacherId,
+  teacherName,
+  teachers,
+}: {
+  teacherId?: number;
+  teacherName?: string;
+  /** Có danh sách thì cho tick chọn giáo viên cần xuất (trang danh sách giáo viên). */
+  teachers?: { id: number; name: string; count: number }[];
+}) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const toggle = (id: number) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const allPicked = !!teachers?.length && picked.length === teachers.length;
   const [state, action, pending] = useActionState(importTeacherClassesAction, {} as ClassExcelReport);
   // Giữ file trong state: React xoá ô chọn file sau mỗi lần action chạy xong.
   const [file, setFile] = useState<File | null>(null);
@@ -23,12 +35,55 @@ export default function ClassExcelPanel({ teacherId, teacherName }: { teacherId?
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <a href={`/admin/teachers/excel${teacherId ? `?id=${teacherId}` : ""}`} className={btn.secondary}>
-          ⬇ {teacherId ? `Xuất Excel lớp của ${teacherName ?? "giáo viên"}` : "Xuất Excel lớp của tất cả giáo viên"}
-        </a>
-        <span className="text-xs text-ink-500">Sửa trên file rồi tải lên lại ở ô bên dưới để cập nhật hàng loạt.</span>
-      </div>
+      {teachers && teachers.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-ink-800">
+            Bước 1 · Chọn giáo viên cần xuất{" "}
+            <span className="font-normal text-ink-500">({picked.length ? `đã chọn ${picked.length}` : "chưa chọn ai"})</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPicked(allPicked ? [] : teachers.map((t) => t.id))}
+              className="rounded-full border border-navy-300 px-3 py-1 text-xs font-semibold text-ink-700 hover:bg-ivory-100"
+            >
+              {allPicked ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+            </button>
+            {teachers.map((t) => {
+              const on = picked.includes(t.id);
+              return (
+                <label
+                  key={t.id}
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${
+                    on ? "border-wood-500 bg-wood-500 text-white" : "border-navy-200 bg-white text-ink-700 hover:bg-ivory-100"
+                  }`}
+                >
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(t.id)} />
+                  {on ? "✓ " : ""}
+                  {t.name} <span className={on ? "text-white/80" : "text-ink-400"}>({t.count})</span>
+                </label>
+              );
+            })}
+          </div>
+          {picked.length > 0 ? (
+            <a href={`/admin/teachers/excel?ids=${picked.join(",")}`} className={btn.primary}>
+              ⬇ Xuất Excel lớp của {picked.length === 1 ? teachers.find((t) => t.id === picked[0])?.name : `${picked.length} giáo viên`}
+            </a>
+          ) : (
+            <span className={`${btn.primary} pointer-events-none opacity-50`}>⬇ Chọn giáo viên để xuất Excel</span>
+          )}
+          <p className="text-sm font-semibold text-ink-800 pt-2">
+            Bước 2 · Kiểm tra, sửa trên file Excel cho đúng · Bước 3 · Tải file đã sửa lên lại
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`/admin/teachers/excel${teacherId ? `?id=${teacherId}` : ""}`} className={btn.secondary}>
+            ⬇ {teacherId ? `Xuất Excel lớp của ${teacherName ?? "giáo viên"}` : "Xuất Excel lớp của tất cả giáo viên"}
+          </a>
+          <span className="text-xs text-ink-500">Sửa trên file rồi tải lên lại ở ô bên dưới để cập nhật hàng loạt.</span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="file"
