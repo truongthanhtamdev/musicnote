@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
     "Khach hang",
     "SDT",
     "Facebook",
+    "Link nhom",
     "Bo mon",
     "Giao vien",
     "Lich hoc",
@@ -63,6 +64,8 @@ export async function GET(req: NextRequest) {
         cell(cls.guardian_name),
         cell(cls.student_phone),
         cell(cls.facebook_url),
+        // Link nhóm lớp (Messenger / Zalo) — buổi nào trong gói có thì lấy.
+        cell(slots.find((c) => c.messenger_url)?.messenger_url ?? cls.messenger_url),
         cell(cls.subject),
         cell([...new Set(slots.map((c) => c.teacher_name).filter(Boolean))].join(", ") || "Chưa xếp GV"),
         cell(slots.map((c) => formatClassSchedule(c)).join(" · ")),
