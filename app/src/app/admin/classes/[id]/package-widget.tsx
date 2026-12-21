@@ -218,10 +218,26 @@ export default function PackageWidget({
               type="number"
               min={1}
               value={courseCount}
-              onChange={(e) => setCourseCount(e.target.value)}
+              onChange={(e) => {
+                setCourseCount(e.target.value);
+                // Tăng khóa = khóa mới: ô "Đã học" tự về số buổi của khóa mới
+                // (buổi học vượt khóa trước), giảm lại thì trả số cũ.
+                if (progress) {
+                  const next = Number(e.target.value);
+                  setUsed(
+                    String(next > progress.courseCount ? Math.max(0, progress.used - progress.total) : progress.used)
+                  );
+                }
+              }}
               className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm tabular"
             />
           </div>
+          {progress && Number(courseCount) > progress.courseCount && (
+            <p className="col-span-2 -mt-1 text-xs font-semibold text-mint-700">
+              Đăng ký khóa {courseCount}: số buổi đã học đếm lại từ {Math.max(0, progress.used - progress.total)} — buổi điểm danh
+              kế tiếp là buổi {Math.max(0, progress.used - progress.total) + 1}. Các buổi khóa trước giữ nguyên số cũ.
+            </p>
+          )}
         </div>
 
         {wheelBonus ? (
@@ -272,7 +288,9 @@ export default function PackageWidget({
           <p className="text-sm text-mint-600">Đã lưu gói học. Thu tiền ghi ở mục &quot;Thu học phí&quot; bên dưới.</p>
         )}
         {state.success && state.notice && (
-          <p className="text-sm font-semibold text-coral-700">⚠ {state.notice}</p>
+          <p className={`text-sm font-semibold ${state.notice.startsWith("Đã chuyển") ? "text-mint-700" : "text-coral-700"}`}>
+            {state.notice.startsWith("Đã chuyển") ? "✓" : "⚠"} {state.notice}
+          </p>
         )}
 
         <div className="flex flex-wrap items-center gap-2">

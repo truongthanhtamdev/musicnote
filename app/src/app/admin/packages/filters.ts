@@ -19,6 +19,9 @@ export type PackageSP = {
   done?: string;
   /** Lọc theo trạng thái học (Đang học, chưa đóng HP…). */
   stage?: string;
+  /** Lọc theo ngày bắt đầu khóa (YYYY-MM-DD): từ ngày … đến ngày. */
+  from?: string;
+  to?: string;
   page?: string;
 };
 
@@ -74,6 +77,10 @@ export function filterPackageRows(rows: PackageRow[], sp: PackageSP): PackageRow
       if (sp.stage && cls.stage !== sp.stage) return false;
       if (sp.subject && cls.subject !== sp.subject) return false;
       if (sp.teacherId && !slots.some((c) => String(c.teacher_id ?? "") === sp.teacherId)) return false;
+      // Ngày bắt đầu khóa; lớp chưa có gói thì lấy ngày tạo lớp.
+      const start = progress?.startedAt ?? cls.created_at.slice(0, 10);
+      if (sp.from && start < sp.from) return false;
+      if (sp.to && start > sp.to) return false;
       if (!progress) return true;
       if (sp.pkg && !wantsNoPackage && String(progress.total) !== sp.pkg) return false;
       if (sp.remaining && progress.remaining > Number(sp.remaining)) return false;

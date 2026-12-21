@@ -98,7 +98,13 @@ export default async function TeacherDetailPage({
   const classes = listClassesForTeacher(teacherId);
   // Một khách học nhiều buổi/tuần tính là một (đếm khách, không đếm buổi).
   const customers = [
-    ...classes.filter((c) => !c.merged_into).reduce((m, c) => m.set(customerGroupKey(c), [...(m.get(customerGroupKey(c)) ?? []), c]), new Map<string, typeof classes>()).values(),
+    ...classes
+      .filter((c) => !c.merged_into)
+      .reduce((m, c) => {
+        const k = customerGroupKey({ ...c, package_id: null });
+        return m.set(k, [...(m.get(k) ?? []), c]);
+      }, new Map<string, typeof classes>())
+      .values(),
   ];
   // Kỳ xem công: mặc định tháng này, đổi bằng nút tháng trước / tháng này.
   const sp = await searchParams;

@@ -20,8 +20,10 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
   const customers = useMemo(() => {
     const map = new Map<string, ClassRow[]>();
     // Buổi trùng đã ngừng khi gộp lớp thì không hiện.
+    // Gom theo bé + phụ huynh + môn, kể cả khi mỗi buổi đang ghi một gói riêng
+    // (chưa gộp gói) — để một bé học 2 buổi/tuần không trông như 2 lớp.
     for (const c of classes.filter((x) => !x.merged_into)) {
-      const k = customerGroupKey(c);
+      const k = customerGroupKey({ ...c, package_id: null });
       map.set(k, [...(map.get(k) ?? []), c]);
     }
     return [...map.values()].map((list) =>

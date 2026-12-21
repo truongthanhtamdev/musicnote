@@ -26,6 +26,9 @@ export async function GET(req: NextRequest) {
     remaining: searchParams.get("remaining") || undefined,
     over: searchParams.get("over") || undefined,
     done: searchParams.get("done") || undefined,
+    stage: searchParams.get("stage") || undefined,
+    from: searchParams.get("from") || undefined,
+    to: searchParams.get("to") || undefined,
   };
   const rows = filterPackageRows(listPackageRows(), sp);
   const tuition = getTuitionStatusForClasses(rows.map((r) => r.cls));

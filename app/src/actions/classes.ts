@@ -692,7 +692,6 @@ export async function saveClassPackageAction(
   if (!Number.isInteger(used) || used < 0 || used > 2000) {
     return { error: "Số buổi đã học không hợp lệ" };
   }
-  const over = used - totalAvailable;
   if (amount < 0 || Number.isNaN(amount)) return { error: "Số tiền không hợp lệ" };
   if (amount > 0) {
     if (!MANAGE_ROLES.includes(session.role)) return { error: "Chỉ Quản lý trở lên mới ghi nhận được học phí" };
@@ -703,6 +702,34 @@ export async function saveClassPackageAction(
     | { package_id: number | null }
     | undefined;
   if (!cls) return { error: "Không tìm thấy lớp học" };
+
+  // Tăng "Số khóa đã đăng ký" = khách đăng ký khóa mới: số buổi đã học phải
+  // đếm lại cho khóa mới (buổi học vượt khóa cũ chuyển sang khóa mới), không
+  // để nguyên số của khóa cũ. Admin gõ số khác thì theo số admin gõ.
+  type OldPkg = {
+    course_count: number;
+    total_sessions: number;
+    bonus_sessions: number;
+    used_override: number | null;
+    used_override_set_at: string | null;
+    override_history: string | null;
+  };
+  const oldPkg = cls.package_id
+    ? (db
+        .prepare(
+          "SELECT course_count, total_sessions, bonus_sessions, used_override, used_override_set_at, override_history FROM packages WHERE id = ?"
+        )
+        .get(cls.package_id) as OldPkg | undefined)
+    : undefined;
+  const oldCounted = cls.package_id ? (getPackageProgressBatch([cls.package_id]).get(cls.package_id)?.used ?? 0) : 0;
+  const newCourse = !!oldPkg && courseCount > oldPkg.course_count;
+  const usedTyped = usedRaw !== "" && used !== oldCounted;
+  const newCourseUsed = newCourse
+    ? usedTyped
+      ? used
+      : Math.max(0, oldCounted - (oldPkg!.total_sessions + oldPkg!.bonus_sessions))
+    : used;
+  const over = newCourseUsed - totalAvailable;
 
   db.transaction(() => {
     let packageId = cls.package_id;
@@ -723,11 +750,30 @@ export async function saveClassPackageAction(
     // lưu mà không sửa gì thì gói vẫn tự đếm theo điểm danh như cũ, không bị
     // đánh dấu là chỉnh tay. Số buổi đã học là một cái MỐC, không phải con số
     // đóng băng: các buổi điểm danh ghi sau thời điểm này cộng tiếp lên trên.
-    const counted = getPackageProgressBatch([packageId]).get(packageId)?.used ?? 0;
-    if (used !== counted) {
+    if (newCourse && oldPkg) {
+      // Giữ mốc của khóa cũ trong lịch sử để các buổi cũ vẫn mang đúng số buổi
+      // của khóa cũ (giống lúc tự chuyển khóa ở rollOverPackage).
+      let history: { value: number; at: string }[] = [];
+      try {
+        history = JSON.parse(oldPkg.override_history || "[]");
+      } catch {
+        history = [];
+      }
+      if (oldPkg.used_override != null && oldPkg.used_override_set_at) {
+        history.push({ value: oldPkg.used_override, at: oldPkg.used_override_set_at });
+      } else {
+        history.push({ value: 0, at: "0000-00-00 00:00:00" });
+      }
       db.prepare(
-        "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?"
-      ).run(used, packageId);
+        "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now'), override_history = ?, started_at = ? WHERE id = ?"
+      ).run(newCourseUsed, JSON.stringify(history), todayISO(), packageId);
+    } else {
+      const counted = getPackageProgressBatch([packageId]).get(packageId)?.used ?? 0;
+      if (used !== counted) {
+        db.prepare(
+          "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ?"
+        ).run(used, packageId);
+      }
     }
     if (amount > 0) {
       db.prepare(
@@ -750,8 +796,11 @@ export async function saveClassPackageAction(
   revalidatePath("/teacher");
   return {
     success: true,
-    notice:
-      over > 0
+    notice: newCourse
+      ? `Đã chuyển sang khóa ${courseCount}: số buổi đã học đếm lại từ ${newCourseUsed}${
+          newCourseUsed > 0 ? " (buổi học vượt khóa trước)" : ""
+        }, buổi điểm danh kế tiếp là buổi ${newCourseUsed + 1}.`
+      : over > 0
         ? `Khách đã học vượt ${over} tiết so với gói ${totalAvailable} tiết${
             amount > 0 ? "" : " và chưa ghi học phí"
           } — cần thu tiền / gia hạn thêm buổi. Khách hiện trong bộ lọc "Học vượt" ở trang Học viên & gói học.`

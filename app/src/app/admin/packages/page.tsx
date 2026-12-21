@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
 import { listTeachers } from "@/lib/queries";
+import { vnDate } from "@/lib/format";
 import { filterPackageRows, listPackageRows, type PackageSP } from "./filters";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import DoneCheckbox from "./done-checkbox";
@@ -79,7 +80,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const hasFilter = Boolean(sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over || sp.done || sp.stage);
+  const hasFilter = Boolean(
+    sp.q || sp.subject || sp.teacherId || sp.pkg || sp.remaining || sp.over || sp.done || sp.stage || sp.from || sp.to
+  );
   const overCount = all.filter((r) => r.progress!.used > r.progress!.total).length;
   const exportQuery = new URLSearchParams(
     Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]
@@ -188,6 +191,16 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                 </option>
               ))}
             </AutoSubmitSelect>
+            <div className="flex w-full flex-wrap items-center gap-2 text-sm text-ink-600">
+              <span>Bắt đầu khóa từ</span>
+              <div className="w-44">
+                <input id="pk-from" type="date" name="from" defaultValue={sp.from || ""} aria-label="Bắt đầu khóa từ ngày" className={field} />
+              </div>
+              <span>đến</span>
+              <div className="w-44">
+                <input id="pk-to" type="date" name="to" defaultValue={sp.to || ""} aria-label="Bắt đầu khóa đến ngày" className={field} />
+              </div>
+            </div>
             <button type="submit" className={btn.primary}>
               Tìm
             </button>
@@ -330,6 +343,11 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                       {progress ? (
                         <span className="rounded-md bg-navy-700 px-1.5 py-0.5 text-xs font-bold text-white whitespace-nowrap">
                           Khóa {progress.courseCount || 1}
+                        </span>
+                      ) : null}
+                      {progress ? (
+                        <span className="block mt-1 text-[11px] text-ink-500 tabular whitespace-nowrap" title="Ngày bắt đầu khóa">
+                          từ {vnDate(progress.startedAt)}
                         </span>
                       ) : (
                         <span className="text-ink-400">–</span>
