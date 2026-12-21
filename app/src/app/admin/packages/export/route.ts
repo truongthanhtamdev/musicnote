@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
   const tuition = getTuitionStatusForClasses(rows.map((r) => r.cls));
 
   const header = [
+    "STT",
     "Hoc vien",
     "Khach hang",
     "SDT",
@@ -53,10 +54,11 @@ export async function GET(req: NextRequest) {
   ];
 
   const lines = [header.join(",")];
-  for (const { cls, progress, slots } of rows) {
+  for (const [i, { cls, progress, slots }] of rows.entries()) {
     const owed = tuition.get(cls.id);
     lines.push(
       [
+        i + 1,
         cell(cls.student_name),
         cell(cls.guardian_name),
         cell(cls.student_phone),

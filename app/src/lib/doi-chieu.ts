@@ -55,6 +55,8 @@ export function buildReconcileCsv(
   ];
   const MONEY = header.indexOf("Tiền công");
   const lines: (string | number)[][] = [header];
+  // Dòng buổi học (đánh STT); dòng cộng / tổng / trống thì để trống ô STT.
+  const sessionRows = new Set<(string | number)[]>();
 
   // Giáo viên → khách → các buổi.
   const byTeacher = new Map<number, { name: string; customers: Map<string, typeof all> }>();
@@ -100,8 +102,7 @@ export function buildReconcileCsv(
               ? "HV vắng · tính buổi"
               : "HV vắng · không tính"
             : ATTENDANCE_STATUS_LABELS[a.status];
-        lines.push(
-          [
+        const row: (string | number)[] = [
             t.name,
             customer,
             student,
@@ -123,8 +124,9 @@ export function buildReconcileCsv(
             "",
             "",
             "",
-          ]
-        );
+          ];
+        sessionRows.add(row);
+        lines.push(row);
       }
       lines.push(
         [
@@ -165,9 +167,12 @@ export function buildReconcileCsv(
     );
     lines.push([]);
   }
-  const out = lines.map((row) => {
+  let stt = 0;
+  const out = lines.map((row, i) => {
     const r = withMoney ? row : row.filter((_, k) => k !== MONEY);
-    return r.map(cell).join(",");
+    if (!r.length) return "";
+    const lead = i === 0 ? "STT" : sessionRows.has(row) ? ++stt : "";
+    return [lead, ...r].map(cell).join(",");
   });
   return "\uFEFF" + out.join("\n") + "\n";
 }

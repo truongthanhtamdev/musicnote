@@ -15,10 +15,11 @@ export async function GET(req: NextRequest) {
   const rows = computePayroll(from, to);
 
   const header =
-    "Giao vien,So buoi da day,Buoi thu,Diem danh bu,Buoi khong tinh cong,Tien bi tru,Don gia 60 phut,Buoi theo thoi luong,Tien cong buoi,Thuong/tip,Thanh tien\n";
+    "STT,Giao vien,So buoi da day,Buoi thu,Diem danh bu,Buoi khong tinh cong,Tien bi tru,Don gia 60 phut,Buoi theo thoi luong,Tien cong buoi,Thuong/tip,Thanh tien\n";
   const body = rows
-    .map((r) =>
+    .map((r, i) =>
       [
+        i + 1,
         `"${r.teacher_name.replace(/"/g, '""')}"`,
         r.completed_sessions,
         r.trial_sessions,

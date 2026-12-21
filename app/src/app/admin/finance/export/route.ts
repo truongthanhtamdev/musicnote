@@ -19,10 +19,11 @@ export async function GET(req: NextRequest) {
   lines.push(`Doanh thu tu ${from} den ${to}`);
   lines.push("");
   lines.push("KHOAN THU");
-  lines.push("Ngay,Khach hang,Hoc vien,So tien,Ghi chu");
-  for (const p of payments) {
+  lines.push("STT,Ngay,Khach hang,Hoc vien,So tien,Ghi chu");
+  for (const [i, p] of payments.entries()) {
     lines.push(
       [
+        i + 1,
         p.paid_at,
         `"${(p.guardian_name || "").replace(/"/g, '""')}"`,
         `"${(p.student_name || "").replace(/"/g, '""')}"`,
@@ -33,10 +34,10 @@ export async function GET(req: NextRequest) {
   }
   lines.push("");
   lines.push("CHI PHI");
-  lines.push("Ngay,Loai chi phi,So tien,Ghi chu");
-  for (const e of expenses) {
+  lines.push("STT,Ngay,Loai chi phi,So tien,Ghi chu");
+  for (const [i, e] of expenses.entries()) {
     lines.push(
-      [e.expense_date, `"${e.category.replace(/"/g, '""')}"`, e.amount, `"${(e.note || "").replace(/"/g, '""')}"`].join(",")
+      [i + 1, e.expense_date, `"${e.category.replace(/"/g, '""')}"`, e.amount, `"${(e.note || "").replace(/"/g, '""')}"`].join(",")
     );
   }
   lines.push("");

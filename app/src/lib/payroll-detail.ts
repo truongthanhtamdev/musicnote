@@ -175,6 +175,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
   summary.addRow([`Mỗi giáo viên một sheet. Ô tô màu = điểm danh sai quy định (vàng: quên điểm danh, bù trong 48h, trong hạn ${quota} tiết/tháng — không trừ · đỏ: bù quá 48h hoặc vượt ${quota} tiết/tháng — không tính công · cam: chưa gửi group).`]);
   summary.addRow([]);
   const sh = summary.addRow([
+    "STT",
     "Giáo viên",
     "Buổi tính công",
     "Học thử",
@@ -192,7 +193,8 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     c.fill = solid(FILL.head);
     c.border = thin;
   });
-  summary.columns.forEach((col, i) => (col.width = i === 0 ? 28 : 16));
+  summary.columns.forEach((col, i) => (col.width = i === 0 ? 6 : i === 1 ? 28 : 16));
+  let summaryNo = 0;
 
   const used = new Set<string>(["tổng hợp"]);
   for (const p of payroll) {
@@ -417,6 +419,7 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
     [9, 12, 11, 20, 9, 18, 11, 14].forEach((w, k) => (ws.getColumn(D0 + days.length + k).width = w));
 
     const s = summary.addRow([
+      ++summaryNo,
       p.teacher_name,
       p.completed_sessions,
       p.trial_sessions,
@@ -430,8 +433,9 @@ export async function payrollDetailXlsx(from: string, to: string, onlyTeacherId?
       p.total_pay,
     ]);
     s.eachCell({ includeEmpty: true }, (c) => (c.border = thin));
-    [4, 9, 10, 11].forEach((i) => (s.getCell(i).numFmt = "#,##0"));
-    if (late || nofb) [5, 6, 7, 8].forEach((i) => s.getCell(i).value && (s.getCell(i).font = { bold: true, color: { argb: "FFB42318" } }));
+    // Cột 1 là STT nên các cột số dịch sang phải một cột.
+    [5, 10, 11, 12].forEach((i) => (s.getCell(i).numFmt = "#,##0"));
+    if (late || nofb) [6, 7, 8, 9].forEach((i) => s.getCell(i).value && (s.getCell(i).font = { bold: true, color: { argb: "FFB42318" } }));
   }
 
   return Buffer.from(await wb.xlsx.writeBuffer());

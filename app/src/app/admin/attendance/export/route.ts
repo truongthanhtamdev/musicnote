@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
   const numbers = sessionNumberMap([...new Set(all.map((r) => r.class_id))]);
 
   const header = [
+    "STT",
     "Ngay",
     "Hoc vien",
     "Giao vien",
@@ -47,8 +48,9 @@ export async function GET(req: NextRequest) {
   ].join(",");
 
   const body = rows
-    .map((r) =>
+    .map((r, i) =>
       [
+        i + 1,
         cell(r.session_date),
         cell(r.student_name),
         cell(r.teacher_name),

@@ -148,8 +148,8 @@ function CreatedList({
 
   function download() {
     const csv = [
-      "Khách hàng,Tên đăng nhập,Mật khẩu,Số lớp",
-      ...created.map((a) => `"${a.customerName}",${a.login},${a.password},${a.classCount}`),
+      "STT,Khách hàng,Tên đăng nhập,Mật khẩu,Số lớp",
+      ...created.map((a, i) => `${i + 1},"${a.customerName}",${a.login},${a.password},${a.classCount}`),
     ].join("\n");
     // ﻿ để Excel mở file không bị lỗi tiếng Việt.
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));

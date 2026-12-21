@@ -10,10 +10,11 @@ import type { Report } from "./report";
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const monthOf = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export const HISTORY_HEAD = ["Tháng", "Buổi", "Ngày học", "Bài học", "Nhận xét", "Bài tập về nhà", "Ghi chú", "Giáo viên"];
+export const HISTORY_HEAD = ["STT", "Tháng", "Buổi", "Ngày học", "Bài học", "Nhận xét", "Bài tập về nhà", "Ghi chú", "Giáo viên"];
 
 function historyRows(r: Report): string[][] {
-  return r.history.map((x) => [
+  return r.history.map((x, i) => [
+    String(i + 1),
     monthOf(x.date),
     x.session ?? "",
     dmy(x.date),
@@ -66,13 +67,14 @@ export async function reportXlsx(r: Report): Promise<Buffer> {
       c.border = { top: thin, left: thin, bottom: thin, right: thin };
       c.alignment = { vertical: "top", wrapText: true };
     });
-    if (row[0] !== lastMonth) {
-      added.getCell(1).font = { bold: true };
-      lastMonth = row[0];
+    // Cột 1 là STT, cột 2 là tháng: tháng mới thì in đậm; cột "Ghi chú" (8) tô cam.
+    if (row[1] !== lastMonth) {
+      added.getCell(2).font = { bold: true };
+      lastMonth = row[1];
     }
-    if (row[6]) added.getCell(7).font = { color: { argb: "FFB45309" } };
+    if (row[7]) added.getCell(8).font = { color: { argb: "FFB45309" } };
   }
-  [12, 10, 12, 32, 40, 32, 22, 16].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  [6, 12, 10, 12, 32, 40, 32, 22, 16].forEach((w, i) => (ws.getColumn(i + 1).width = w));
   // In ra giấy: khổ ngang, vừa 1 trang chiều rộng.
   ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   return Buffer.from(await wb.xlsx.writeBuffer());
