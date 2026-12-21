@@ -58,7 +58,7 @@ export default async function TeacherClassInfoPage() {
     <div className="space-y-5">
       <PageHeader
         title="Cập nhật lớp"
-        subtitle="Rà lịch học và trạng thái từng khách rồi bấm Lưu — lớp nào sửa lịch được tô vàng để quản lý kiểm tra. Tên, mã HV, khóa, số tiết, link nhóm do trung tâm cập nhật; sai thì nhắn quản lý."
+        subtitle="Rà lịch học và trạng thái từng khách rồi bấm Lưu — lớp nào sửa lịch được tô vàng 2 ngày để quản lý kiểm tra. Tên, mã HV, khóa, số tiết, link nhóm do trung tâm cập nhật; sai thì nhắn quản lý."
       />
       <InfoTable rows={rows} deleted={deleted} />
     </div>

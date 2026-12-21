@@ -251,3 +251,13 @@ export function normalizeMeetingUrl(raw: string): string | null {
     return null;
   }
 }
+
+/** Dấu "GV sửa lịch" (tô vàng cho quản lý soát) chỉ hiện trong bấy nhiêu ngày rồi tự tắt. */
+export const SCHEDULE_FIX_SHOW_DAYS = 2;
+
+/** Lần giáo viên sửa lịch (giờ UTC của SQLite) còn mới, đủ để tô vàng không. */
+export function freshScheduleFix(utc: string | null | undefined, at: Date = now()): boolean {
+  if (!utc) return false;
+  const t = new Date(`${utc.replace(" ", "T")}Z`).getTime();
+  return !Number.isNaN(t) && at.getTime() - t < SCHEDULE_FIX_SHOW_DAYS * 86400000;
+}

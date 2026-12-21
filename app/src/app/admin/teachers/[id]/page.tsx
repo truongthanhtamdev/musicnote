@@ -13,7 +13,7 @@ import {
   getLateCheckinQuota,
   type AttendanceWithContext,
 } from "@/lib/queries";
-import { formatVND, monthRangeOf, todayISO } from "@/lib/format";
+import { formatVND, freshScheduleFix, monthRangeOf, todayISO } from "@/lib/format";
 import { MonthNav } from "@/components/month-nav";
 import { MonthSelect } from "@/components/month-select";
 import { db } from "@/lib/db";
@@ -214,7 +214,10 @@ export default async function TeacherDetailPage({
               </span>
             }
           />
-          <TeacherClassList classes={classes} />
+          {/* Dấu "GV sửa lịch" chỉ hiện trong 2 ngày sau khi giáo viên sửa. */}
+          <TeacherClassList
+            classes={classes.map((c) => (freshScheduleFix(c.schedule_fixed_at) ? c : { ...c, schedule_fixed_at: null }))}
+          />
         </Card>
       </div>
 

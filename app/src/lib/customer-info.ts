@@ -1,5 +1,5 @@
 import { getPackageProgressForClasses } from "./queries";
-import { localFromSqlUtc } from "./format";
+import { freshScheduleFix, localFromSqlUtc } from "./format";
 import { classStage, customerGroupKey, DAY_ORDER, type ClassRow } from "./types";
 
 /**
@@ -47,7 +47,8 @@ export function buildCustomerInfo<T extends ClassRow>(classes: T[]): (CustomerIn
     const main = sorted.find((c) => c.status === "active") ?? sorted[0];
     const p = main.package_id ? progress.get(main.package_id) : undefined;
     const checked = list.map((c) => c.info_checked_at).filter(Boolean).sort().pop() ?? null;
-    const fixed = list.map((c) => c.schedule_fixed_at).filter(Boolean).sort().pop() ?? null;
+    // Dấu "GV sửa lịch" tự tắt sau SCHEDULE_FIX_SHOW_DAYS ngày.
+    const fixed = list.map((c) => c.schedule_fixed_at).filter((v) => freshScheduleFix(v)).sort().pop() ?? null;
     return {
       mainId: main.id,
       ids: list.map((c) => c.id),

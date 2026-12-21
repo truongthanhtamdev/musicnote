@@ -81,7 +81,7 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
           }
         />
       ) : (
-        <ul className="divide-y divide-navy-100 max-h-80 overflow-y-auto scroll-thin">
+        <ul className="divide-y divide-navy-100">
           {rows.map((fam) => {
             const all = fam.flat();
             const head = all.find((x) => x.guardian_name?.trim()) ?? all[0];
