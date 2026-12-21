@@ -46,7 +46,7 @@ import {
 import type { FormState } from "./teachers";
 import { nextClassCode } from "@/lib/class-code";
 import { applyStage, autoStage, stageSiblingIds, TRIAL_STAGES } from "@/lib/class-stage";
-import { readTeacherClassesXlsx, type ClassXlsxRow } from "@/lib/class-excel";
+import { parseScheduleText, readTeacherClassesXlsx, scheduleText, type ClassXlsxRow } from "@/lib/class-excel";
 
 function notifyTeacherOfAssignment(params: {
   teacherId: number;
@@ -1871,9 +1871,13 @@ export interface ClassExcelReport {
 }
 
 /**
- * Nhập lại file Excel "Lớp của giáo viên" (lib/class-excel.ts): so từng hàng
- * với dữ liệu hiện tại, liệt kê thay đổi (xem trước), bấm "Cập nhật" mới ghi.
- * Hàng có lỗi bỏ qua, các hàng khác vẫn ghi. Ghi nhật ký từng lớp đổi.
+ * Nhập lại file Excel "Lớp của giáo viên" (lib/class-excel.ts) — mỗi học viên
+ * một dòng. So từng dòng với dữ liệu hiện tại, liệt kê thay đổi (xem trước),
+ * bấm "Cập nhật" mới ghi. Dòng có lỗi bỏ qua, các dòng khác vẫn ghi.
+ *
+ * Ô "Lịch học" là danh sách buổi: buổi trùng thứ + giờ giữ nguyên, buổi đổi
+ * giờ thì sửa buổi cũ, ghi thêm thì thêm buổi, xoá đi thì ngừng buổi (giữ
+ * lịch sử điểm danh), "Linh động" thì lớp hẹn từng buổi.
  */
 export async function importTeacherClassesAction(_prev: ClassExcelReport, formData: FormData): Promise<ClassExcelReport> {
   const session = await assertRole(MANAGE_ROLES);
@@ -1887,223 +1891,261 @@ export async function importTeacherClassesAction(_prev: ClassExcelReport, formDa
   } catch (e) {
     return { error: `Không đọc được file: ${e instanceof Error ? e.message : "lỗi lạ"}` };
   }
-  if (!rows.length) return { error: "Không thấy hàng nào có cột “ID lớp” — dùng đúng file xuất từ trang Giáo viên" };
+  if (!rows.length) return { error: "Không thấy dòng nào có cột “ID lớp” — dùng đúng file xuất từ trang Giáo viên" };
 
   const errors: NonNullable<ClassExcelReport["errors"]> = [];
   const changes: NonNullable<ClassExcelReport["changes"]> = [];
-  const err = (r: ClassXlsxRow, message: string) => errors.push({ sheet: r.sheet, row: r.row, message });
   const stageByLabel = new Map(CLASS_STAGES.map((s) => [s.label.toLowerCase(), s.value]));
-  const dayByLabel = new Map(DAY_LABELS.map((l, i) => [l.toLowerCase(), i]));
-  const intOrNull = (v: string) => (v === "" ? null : Number(v.replace(/[^\d-]/g, "")));
+  const intOrNull = (v: string) => (v.trim() === "" ? null : Number(v.replace(/[^\d-]/g, "")));
+  const slotLabel = (s: { day: number; time: string }) => `${DAY_LABELS[s.day]} ${s.time}`;
 
   type Plan = {
     r: ClassXlsxRow;
-    cls: ClassRow;
+    list: ClassRow[];
+    main: ClassRow;
     items: string[];
-    set: { student_name: string; guardian_name: string | null; messenger_url: string | null; schedule_type: string; day_of_week: number; start_time: string; duration_minutes: number } | null;
+    names: { student: string; guardian: string | null } | null;
+    link: { value: string | null } | null;
+    duration: number | null;
     stage: string | null;
-    stop: boolean;
+    // Lịch: buổi giữ / đổi giờ / ngừng / thêm; flexible = chuyển cả khách sang hẹn từng buổi.
+    slots: { update: { id: number; day: number; time: string }[]; stop: number[]; add: { day: number; time: string }[]; flexible: boolean } | null;
+    pkg: { total: number; used: number; bonus: number; course: number; usedRaw: string } | null;
     mergeTo: number | null;
   };
   const plans: Plan[] = [];
-  const adds: { r: ClassXlsxRow; anchor: ClassRow; day: number; time: string; duration: number }[] = [];
-  // Gói: các hàng chung một gói phải ghi cùng số; khác nhau thì báo lỗi.
-  const pkgWant = new Map<string, { r: ClassXlsxRow; cls: ClassRow; total: number; used: number; bonus: number; course: number; usedRaw: string }>();
 
   for (const r of rows) {
-    // --- Thêm buổi cho lớp có sẵn ---
-    if (!r.id) {
-      const anchor = getClass(Number(r.addTo));
-      const day = dayByLabel.get(r.day.toLowerCase());
-      const duration = Number(r.duration) || 60;
-      if (!anchor) err(r, `Không có lớp ID ${r.addTo} để thêm buổi`);
-      else if (day === undefined || !/^\d{1,2}:\d{2}$/.test(r.time)) err(r, "Thêm buổi: cần Thứ (T2…CN) và Giờ (HH:MM)");
-      else adds.push({ r, anchor, day, time: r.time.padStart(5, "0"), duration });
+    const fail = (message: string) => errors.push({ sheet: r.sheet, row: r.row, message });
+    const ids = r.id
+      .split(/[,;\s]+/)
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0);
+    const list = ids.map((id) => getClass(id)).filter((c): c is NonNullable<typeof c> => !!c);
+    if (!ids.length || list.length !== ids.length) {
+      fail(`Không tìm thấy lớp ID ${r.id}`);
       continue;
     }
-    const cls = getClass(Number(r.id));
-    if (!cls) {
-      err(r, `Không tìm thấy lớp ID ${r.id}`);
-      continue;
-    }
+    const main = list.find((c) => c.status === "active") ?? list[0];
     const items: string[] = [];
-    // Tên: Tên PH/Học viên bắt buộc; có tên học sinh thì bé là học viên.
+
+    // Tên: Tên PH/Học viên bắt buộc; có tên học sinh (khác tên PH) thì bé là học viên.
     if (!r.customer) {
-      err(r, "Thiếu Tên PH/Học viên");
+      fail("Thiếu Tên PH/Học viên");
       continue;
     }
-    const student = r.child || r.customer;
+    const student = r.child && r.child !== r.customer ? r.child : r.customer;
     const guardian = r.child && r.child !== r.customer ? r.customer : null;
-    if (student !== cls.student_name || (guardian ?? null) !== (cls.guardian_name ?? null)) {
-      items.push(`tên ${cls.guardian_name ? `${cls.guardian_name} / ` : ""}${cls.student_name} → ${guardian ? `${guardian} / ` : ""}${student}`);
-    }
-    // Lịch
-    const flexible = /linh/i.test(r.type);
-    let day = cls.day_of_week;
-    let time = cls.start_time;
-    if (!flexible) {
-      const d = dayByLabel.get(r.day.toLowerCase());
-      if (d === undefined || !/^\d{1,2}:\d{2}$/.test(r.time)) {
-        err(r, "Lịch cố định cần Thứ (T2…CN) và Giờ (HH:MM)");
-        continue;
-      }
-      day = d;
-      time = r.time.padStart(5, "0");
-    }
-    const duration = Number(r.duration) || cls.duration_minutes || 60;
-    const nextType = flexible ? "flexible" : "fixed";
-    if (nextType !== cls.schedule_type || (!flexible && (day !== cls.day_of_week || time !== cls.start_time)) || duration !== cls.duration_minutes) {
+    const nameChanged = list.some((c) => c.student_name !== student || (c.guardian_name ?? null) !== guardian);
+    if (nameChanged) {
+      const mainSame = main.student_name === student && (main.guardian_name ?? null) === guardian;
       items.push(
-        `lịch ${cls.schedule_type === "fixed" ? `${DAY_LABELS[cls.day_of_week]} ${cls.start_time}` : "Linh động"} (${cls.duration_minutes}') → ${
-          flexible ? "Linh động" : `${DAY_LABELS[day]} ${time}`
-        } (${duration}')`
+        mainSame
+          ? `đồng bộ tên các buổi về ${guardian ? `${guardian} / ` : ""}${student}`
+          : `tên ${main.guardian_name ? `${main.guardian_name} / ` : ""}${main.student_name} → ${guardian ? `${guardian} / ` : ""}${student}`
       );
     }
-    // Link nhóm
-    const linkRaw = r.link.trim();
-    const link = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
-    if (linkRaw && !link) {
-      err(r, "Link nhóm chưa đúng");
+
+    // Lịch học — ô không đổi so với lúc xuất thì bỏ qua (kể cả lịch cũ đang lệch).
+    const scheduleUnchanged = r.schedule.trim().replace(/\s+/g, " ") === scheduleText(list);
+    const wanted = scheduleUnchanged ? [] : parseScheduleText(r.schedule);
+    if (wanted === null) {
+      fail(`Lịch học “${r.schedule}” chưa đúng — ghi kiểu “T2 19:00, T5 19:30” hoặc “Linh động”`);
       continue;
     }
-    if ((link ?? null) !== (cls.messenger_url ?? null)) items.push(link ? "đổi link nhóm" : "gỡ link nhóm");
+    const keys = wanted.map((w) => `${w.day}|${w.time}`);
+    if (!scheduleUnchanged && new Set(keys).size !== keys.length) {
+      fail("Lịch học có hai buổi trùng thứ và giờ");
+      continue;
+    }
+    const fixed = list.filter((c) => c.schedule_type === "fixed");
+    let slots: Plan["slots"] = null;
+    const currentText = scheduleText(list);
+    const wantedText = wanted.length ? wanted.map(slotLabel).join(", ") : "Linh động";
+    const sameSchedule =
+      scheduleUnchanged ||
+      wanted.length === fixed.length && wanted.every((w) => fixed.some((c) => c.day_of_week === w.day && c.start_time === w.time));
+    if (!sameSchedule) {
+      if (!wanted.length) {
+        // Linh động: lớp chính thành hẹn từng buổi, các buổi cố định khác ngừng.
+        slots = { update: [], stop: list.filter((c) => c.id !== main.id).map((c) => c.id), add: [], flexible: true };
+      } else {
+        const keep = new Set<number>();
+        const rest: { day: number; time: string }[] = [];
+        for (const w of wanted) {
+          const hit = fixed.find((c) => !keep.has(c.id) && c.day_of_week === w.day && c.start_time === w.time);
+          if (hit) keep.add(hit.id);
+          else rest.push(w);
+        }
+        // Buổi còn lại (cố định chưa khớp, rồi tới buổi linh động) được đổi sang lịch mới trước khi thêm buổi mới.
+        const spare = [...fixed.filter((c) => !keep.has(c.id)), ...list.filter((c) => c.schedule_type !== "fixed")];
+        const update: { id: number; day: number; time: string }[] = [];
+        while (rest.length && spare.length) {
+          const c = spare.shift()!;
+          const w = rest.shift()!;
+          update.push({ id: c.id, day: w.day, time: w.time });
+        }
+        slots = { update, stop: spare.map((c) => c.id), add: rest, flexible: false };
+      }
+      items.push(`lịch ${currentText} → ${wantedText}`);
+    }
+
+    // Thời lượng
+    const durationRaw = intOrNull(r.duration);
+    let duration: number | null = null;
+    if (durationRaw !== null) {
+      if (!Number.isInteger(durationRaw) || durationRaw < 15 || durationRaw > 240) {
+        fail("Thời lượng (phút) không hợp lệ");
+        continue;
+      }
+      if (list.some((c) => c.duration_minutes !== durationRaw)) {
+        duration = durationRaw;
+        items.push(`thời lượng ${main.duration_minutes}' → ${durationRaw}'`);
+      }
+    }
+
+    // Link nhóm
+    const linkRaw = r.link.trim();
+    const linkVal = linkRaw ? normalizeMeetingUrl(linkRaw) : null;
+    if (linkRaw && !linkVal) {
+      fail("Link nhóm chưa đúng");
+      continue;
+    }
+    let link: Plan["link"] = null;
+    if (list.some((c) => (c.messenger_url ?? null) !== (linkVal ?? null))) {
+      link = { value: linkVal };
+      items.push(linkVal ? "đổi link nhóm" : "gỡ link nhóm");
+    }
+
     // Trạng thái
     let stage: string | null = null;
     if (r.stage) {
       const v = stageByLabel.get(r.stage.toLowerCase());
       if (!v) {
-        err(r, `Trạng thái “${r.stage}” không có trong danh sách`);
+        fail(`Trạng thái “${r.stage}” không có trong danh sách`);
         continue;
       }
-      if (v !== cls.stage) {
+      if (list.some((c) => c.stage !== v)) {
         stage = v;
-        items.push(`trạng thái ${classStage(cls.stage).label} → ${classStage(v).label}`);
+        items.push(`trạng thái ${classStage(main.stage).label} → ${classStage(v).label}`);
       }
     }
-    // Gói học (chỉ ghi nhận khi cả hàng hợp lệ — xem cuối vòng lặp)
-    let pkgCandidate: { key: string; value: NonNullable<ReturnType<typeof pkgWant.get>> } | null = null;
+
+    // Gói học
+    let pkg: Plan["pkg"] = null;
     const total = intOrNull(r.total);
     if (total !== null) {
       const used = intOrNull(r.used) ?? 0;
       const bonus = intOrNull(r.bonus) ?? 0;
       const course = intOrNull(r.course) ?? 1;
       if (![total, used, bonus, course].every((n) => Number.isInteger(n) && n >= 0) || total < 1 || course < 1) {
-        err(r, "Số buổi / đã học / tặng / số khóa phải là số nguyên (số buổi, số khóa từ 1)");
+        fail("Số buổi / đã học / tặng / số khóa phải là số nguyên (số buổi, số khóa từ 1)");
         continue;
       }
-      const key = cls.package_id ? `p${cls.package_id}` : `c${cls.id}`;
-      const prev = pkgWant.get(key);
-      if (prev && (prev.total !== total || prev.used !== used || prev.bonus !== bonus || prev.course !== course)) {
-        err(r, `Các buổi chung gói ghi số khác nhau (so với hàng ${prev.r.row} sheet ${prev.r.sheet}) — sửa cho giống nhau`);
-        continue;
+      const p = main.package_id ? getPackageProgressBatch([main.package_id]).get(main.package_id) : undefined;
+      if (!p || p.registered !== total || p.bonus !== bonus || p.courseCount !== course || p.used !== used) {
+        pkg = { total, used, bonus, course, usedRaw: r.used };
+        items.push(
+          p
+            ? `gói ${p.registered}${p.bonus ? `+${p.bonus} tặng` : ""}, khóa ${p.courseCount}, đã học ${p.used} → ${total}${bonus ? `+${bonus} tặng` : ""}, khóa ${course}, đã học ${used}`
+            : `tạo gói ${total} buổi${bonus ? ` + ${bonus} tặng` : ""}, khóa ${course}, đã học ${used}`
+        );
       }
-      if (!prev) pkgCandidate = { key, value: { r, cls, total, used, bonus, course, usedRaw: r.used } };
     }
-    const stop = /^x$/i.test(r.stop.trim());
-    if (stop) items.push("ngừng buổi này");
+
+    // Gộp
     const mergeTo = r.mergeTo ? Number(r.mergeTo) : null;
     if (mergeTo) {
       const t = getClass(mergeTo);
-      if (!t || mergeTo === cls.id) {
-        err(r, `Gộp vào lớp ID ${r.mergeTo}: không có lớp này`);
+      if (!t || ids.includes(mergeTo)) {
+        fail(`Gộp vào lớp ID ${r.mergeTo}: không có lớp này`);
         continue;
       }
       items.push(`gộp vào ${t.guardian_name || t.student_name} (ID ${mergeTo})`);
     }
-    if (pkgCandidate) pkgWant.set(pkgCandidate.key, pkgCandidate.value);
-    const nameOrSchedOrLink = items.some((t) => /^(tên|lịch|đổi link|gỡ link)/.test(t));
+
     plans.push({
       r,
-      cls,
+      list,
+      main,
       items,
-      set: nameOrSchedOrLink
-        ? { student_name: student, guardian_name: guardian, messenger_url: link, schedule_type: nextType, day_of_week: flexible ? -1 : day, start_time: flexible ? "" : time, duration_minutes: duration }
-        : null,
+      names: nameChanged ? { student, guardian } : null,
+      link,
+      duration,
       stage,
-      stop,
+      slots,
+      pkg,
       mergeTo,
     });
-  }
-
-  // Gói: chỉ những gói có số khác hiện tại.
-  const progress = getPackageProgressBatch(
-    [...pkgWant.values()].map((p) => p.cls.package_id).filter((x): x is number => x != null)
-  );
-  const pkgPlans = [...pkgWant.values()].filter((w) => {
-    const p = w.cls.package_id ? progress.get(w.cls.package_id) : undefined;
-    if (!p) return true;
-    return p.registered !== w.total || p.bonus !== w.bonus || p.courseCount !== w.course || p.used !== w.used;
-  });
-  for (const w of pkgPlans) {
-    const p = w.cls.package_id ? progress.get(w.cls.package_id) : undefined;
-    const text = p
-      ? `gói ${p.registered}+${p.bonus} tặng, khóa ${p.courseCount}, đã học ${p.used} → ${w.total}+${w.bonus} tặng, khóa ${w.course}, đã học ${w.used}`
-      : `tạo gói ${w.total} buổi${w.bonus ? ` + ${w.bonus} tặng` : ""}, khóa ${w.course}, đã học ${w.used}`;
-    const plan = plans.find((x) => x.r === w.r);
-    if (plan) plan.items.push(text);
-  }
-
-  for (const pl of plans) {
-    if (pl.items.length) {
-      changes.push({ sheet: pl.r.sheet, row: pl.r.row, id: pl.cls.id, name: pl.cls.guardian_name || pl.cls.student_name, items: pl.items });
-    }
-  }
-  for (const a of adds) {
-    changes.push({
-      sheet: a.r.sheet,
-      row: a.r.row,
-      id: null,
-      name: a.anchor.guardian_name || a.anchor.student_name,
-      items: [`thêm buổi ${DAY_LABELS[a.day]} ${a.time} (${a.duration}') cho lớp ID ${a.anchor.id}`],
-    });
+    if (items.length) changes.push({ sheet: r.sheet, row: r.row, id: main.id, name: guardian || student, items });
   }
 
   if (dryRun) return { dryRun: true, rows: rows.length, changes, errors };
 
   // --- Ghi ---
-  let applied = 0;
   for (const pl of plans) {
-    if (!pl.set) continue;
-    const before = getClass(pl.cls.id);
-    db.prepare(
-      `UPDATE classes SET student_name = ?, guardian_name = ?, messenger_url = ?, schedule_type = ?, day_of_week = ?, start_time = ?, duration_minutes = ? WHERE id = ?`
-    ).run(pl.set.student_name, pl.set.guardian_name, pl.set.messenger_url, pl.set.schedule_type, pl.set.day_of_week, pl.set.start_time, pl.set.duration_minutes, pl.cls.id);
-    restartScheduleIfDayChanged(pl.cls.id, before, { scheduleType: pl.set.schedule_type, dayOfWeek: pl.set.day_of_week });
-  }
-  for (const w of pkgPlans) {
-    const fresh = getClass(w.cls.id);
-    db.transaction(() =>
-      writePackageNumbers(
-        w.cls.id,
-        fresh?.package_id ?? null,
-        { totalSessions: w.total, bonusSessions: w.bonus, courseCount: w.course, used: w.used, usedRaw: w.usedRaw },
-        fresh && !fresh.package_id ? listPackageSlots(fresh).map((c) => c.id) : []
-      )
-    )();
-  }
-  for (const pl of plans) if (pl.stage) applyStage(pl.cls.id, pl.stage);
-  for (const pl of plans) if (pl.stop) await endWeeklySlotAction(pl.cls.id, true);
-  for (const a of adds) {
-    const fd = new FormData();
-    fd.set("class_id", String(a.anchor.id));
-    fd.set("day_of_week", String(a.day));
-    fd.set("start_time", a.time);
-    fd.set("duration_minutes", String(a.duration));
-    const res = await addWeeklySlotAction({}, fd);
-    if (res.error) errors.push({ sheet: a.r.sheet, row: a.r.row, message: `Thêm buổi: ${res.error}` });
-  }
-  for (const pl of plans) {
-    if (!pl.mergeTo) continue;
-    const res = await mergeClassIntoAction(pl.cls.id, pl.mergeTo);
-    if (res.error) errors.push({ sheet: pl.r.sheet, row: pl.r.row, message: `Gộp: ${res.error}` });
+    if (!pl.items.length) continue;
+    const ids = pl.list.map((c) => c.id);
+    const setAll = (sql: string, ...vals: (string | number | null)[]) => {
+      const st = db.prepare(sql);
+      for (const id of ids) st.run(...vals, id);
+    };
+    if (pl.names) setAll("UPDATE classes SET student_name = ?, guardian_name = ? WHERE id = ?", pl.names.student, pl.names.guardian);
+    if (pl.link) setAll("UPDATE classes SET messenger_url = ? WHERE id = ?", pl.link.value);
+    if (pl.duration) setAll("UPDATE classes SET duration_minutes = ? WHERE id = ?", pl.duration);
+    if (pl.pkg) {
+      const fresh = getClass(pl.main.id);
+      db.transaction(() =>
+        writePackageNumbers(
+          pl.main.id,
+          fresh?.package_id ?? null,
+          { totalSessions: pl.pkg!.total, bonusSessions: pl.pkg!.bonus, courseCount: pl.pkg!.course, used: pl.pkg!.used, usedRaw: pl.pkg!.usedRaw },
+          ids
+        )
+      )();
+    }
+    if (pl.slots) {
+      if (pl.slots.flexible) {
+        db.prepare("UPDATE classes SET schedule_type = 'flexible', day_of_week = -1, start_time = '' WHERE id = ?").run(pl.main.id);
+      }
+      for (const u of pl.slots.update) {
+        const before = getClass(u.id);
+        db.prepare("UPDATE classes SET schedule_type = 'fixed', day_of_week = ?, start_time = ? WHERE id = ?").run(u.day, u.time, u.id);
+        if (before?.schedule_type !== "fixed") {
+          db.prepare("UPDATE classes SET start_date = ? WHERE id = ?").run(toISODate(nextOccurrence(u.day)), u.id);
+        }
+        restartScheduleIfDayChanged(u.id, before, { scheduleType: "fixed", dayOfWeek: u.day });
+      }
+      for (const id of pl.slots.stop) await endWeeklySlotAction(id, true);
+      const anchor = pl.slots.update[0]?.id ?? pl.list.find((c) => c.schedule_type === "fixed" && !pl.slots!.stop.includes(c.id))?.id;
+      for (const a of pl.slots.add) {
+        if (!anchor) break;
+        const fd = new FormData();
+        fd.set("class_id", String(anchor));
+        fd.set("day_of_week", String(a.day));
+        fd.set("start_time", a.time);
+        fd.set("duration_minutes", String(pl.duration ?? pl.main.duration_minutes ?? 60));
+        const res = await addWeeklySlotAction({}, fd);
+        if (res.error) errors.push({ sheet: pl.r.sheet, row: pl.r.row, message: `Thêm buổi ${slotLabel(a)}: ${res.error}` });
+      }
+    }
+    if (pl.stage) {
+      applyStage(pl.main.id, pl.stage);
+      const info = classStage(pl.stage);
+      const st = db.prepare("UPDATE classes SET stage = ?, status = ? WHERE id = ? AND status <> 'ended'");
+      for (const id of ids) if (!pl.slots?.stop.includes(id)) st.run(info.value, info.status, id);
+    }
+    if (pl.mergeTo) {
+      const res = await mergeClassIntoAction(pl.main.id, pl.mergeTo, ids);
+      if (res.error) errors.push({ sheet: pl.r.sheet, row: pl.r.row, message: `Gộp: ${res.error}` });
+    }
+    autoStage(pl.main.id);
   }
   for (const c of changes) {
-    applied++;
-    logAudit(session, "lop_hoc", `Nhập Excel lớp — ${c.name}${c.id ? ` (ID ${c.id})` : ""}: ${c.items.join("; ")}`);
+    logAudit(session, "lop_hoc", `Nhập Excel lớp — ${c.name} (ID ${c.id}): ${c.items.join("; ")}`);
   }
-  for (const pl of plans) autoStage(pl.cls.id);
 
   revalidatePath("/admin", "layout");
   revalidatePath("/teacher", "layout");
-  return { dryRun: false, rows: rows.length, changes, errors, applied };
+  return { dryRun: false, rows: rows.length, changes, errors, applied: changes.length };
 }

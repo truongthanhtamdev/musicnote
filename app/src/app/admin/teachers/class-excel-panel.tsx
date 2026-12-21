@@ -105,14 +105,14 @@ export default function ClassExcelPanel({
         <div className="rounded-xl border border-navy-100 bg-ivory-50 p-3 space-y-2 text-sm">
           <p className="font-semibold text-ink-800">
             {state.dryRun
-              ? `Xem trước: ${state.rows} hàng · ${state.changes?.length ?? 0} lớp có thay đổi · ${state.errors?.length ?? 0} hàng lỗi. Chưa ghi gì.`
-              : `✓ Đã cập nhật ${state.applied ?? 0} lớp${state.errors?.length ? ` · ${state.errors.length} hàng lỗi (bỏ qua)` : ""}.`}
+              ? `Xem trước: ${state.rows} học viên · ${state.changes?.length ?? 0} học viên có thay đổi · ${state.errors?.length ?? 0} dòng lỗi. Chưa ghi gì.`
+              : `✓ Đã cập nhật ${state.applied ?? 0} học viên${state.errors?.length ? ` · ${state.errors.length} dòng lỗi (bỏ qua)` : ""}.`}
           </p>
           {!!state.errors?.length && (
             <ul className="space-y-0.5 text-coral-700">
               {state.errors.map((e, i) => (
                 <li key={i}>
-                  ⚠ Sheet “{e.sheet}” hàng {e.row}: {e.message}
+                  ⚠ Sheet “{e.sheet}” dòng {e.row}: {e.message}
                 </li>
               ))}
             </ul>
@@ -124,7 +124,7 @@ export default function ClassExcelPanel({
                   <b className="text-ink-800">{c.name}</b>
                   <span className="text-xs text-ink-400">
                     {" "}
-                    · {c.id ? `ID ${c.id}` : "buổi mới"} · sheet “{c.sheet}” hàng {c.row}
+                    · {c.id ? `ID ${c.id}` : "buổi mới"} · sheet “{c.sheet}” dòng {c.row}
                   </span>
                   <span className="block text-xs text-ink-600">{c.items.join(" · ")}</span>
                 </li>
