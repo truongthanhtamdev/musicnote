@@ -286,6 +286,16 @@ export async function markAttendanceAction(
     .prepare("SELECT id FROM attendance WHERE class_id = ? AND session_date = ?")
     .get(classId, sessionDate) as { id: number } | undefined;
   if (saved) awardTrialBonus(saved.id);
+  // Dạy sớm hơn "ngày bắt đầu" ghi trên lớp (VD tạo lớp chọn ngày học đầu là
+  // thứ Năm mà thứ Ba đã học): lùi ngày bắt đầu về buổi này, để các tuần sau
+  // lớp hiện đúng ở trang Hôm nay và không bị bỏ sót.
+  if (saved) {
+    db.prepare("UPDATE classes SET start_date = ? WHERE id = ? AND start_date IS NOT NULL AND start_date > ?").run(
+      sessionDate,
+      classId,
+      sessionDate
+    );
+  }
 
   if (saved && statedSessionNumber !== null) applyStatedSessionNumber(saved.id, statedSessionNumber);
 

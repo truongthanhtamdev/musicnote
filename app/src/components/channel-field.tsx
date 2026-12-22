@@ -16,7 +16,7 @@ export function ChannelField({
   required?: boolean;
   defaultChannel?: string | null;
   defaultNote?: string | null;
-  /** Form sửa lớp: không nhãn, hai ô nằm cạnh nhau. */
+  /** Form sửa lớp: nhãn nhỏ, hai ô nằm cạnh nhau. */
   compact?: boolean;
 }) {
   // Kênh cũ không còn trong danh sách vẫn phải hiện đúng, không thì lưu lại là mất.
@@ -28,7 +28,7 @@ export function ChannelField({
       required={required}
       defaultValue={defaultChannel ?? ""}
       aria-label="Khách đến từ kênh nào"
-      className={compact ? "rounded-xl border border-navy-200 px-3 py-2 text-sm" : field}
+      className={compact ? "w-full rounded-xl border border-navy-200 px-3 py-2 text-sm" : field}
     >
       <option value="">{required ? "— Chọn kênh —" : "Khách đến từ kênh nào?"}</option>
       {options.map((c) => (
@@ -46,14 +46,20 @@ export function ChannelField({
       maxLength={200}
       aria-label="Ghi rõ kênh"
       placeholder="Ghi rõ: bài quảng cáo nào, ai giới thiệu…"
-      className={compact ? "rounded-xl border border-navy-200 px-3 py-2 text-sm" : field}
+      className={compact ? "w-full rounded-xl border border-navy-200 px-3 py-2 text-sm" : field}
     />
   );
   if (compact) {
     return (
       <>
-        {select}
-        {note}
+        <div>
+          <span className="block text-xs text-ink-500 mb-1">Khách đến từ kênh nào</span>
+          {select}
+        </div>
+        <div>
+          <span className="block text-xs text-ink-500 mb-1">Ghi rõ thêm</span>
+          {note}
+        </div>
       </>
     );
   }

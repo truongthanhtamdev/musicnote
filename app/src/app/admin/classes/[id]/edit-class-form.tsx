@@ -53,47 +53,77 @@ export default function EditClassForm({ cls, channels = [] }: { cls: ClassRow; c
             className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
           />
         </div>
-        <input
-          name="student_phone"
-          defaultValue={cls.student_phone || ""}
-          placeholder="SĐT học sinh/PH"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
-        <input
-          name="facebook_url"
-          defaultValue={cls.facebook_url || ""}
-          placeholder="Facebook khách hàng (link hoặc tên tài khoản)"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
-        <input
-          name="level"
-          defaultValue={cls.level || ""}
-          placeholder="Trình độ"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
-        <input
-          name="subject"
-          list="subject-suggestions"
-          defaultValue={cls.subject}
-          placeholder="Môn học"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-phone">
+            SĐT học sinh / phụ huynh
+          </label>
+          <input
+            id="ec-phone"
+            name="student_phone"
+            defaultValue={cls.student_phone || ""}
+            placeholder="SĐT học sinh/PH"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-fb">
+            Facebook khách hàng
+          </label>
+          <input
+            id="ec-fb"
+            name="facebook_url"
+            defaultValue={cls.facebook_url || ""}
+            placeholder="Facebook khách hàng (link hoặc tên tài khoản)"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-level">
+            Trình độ
+          </label>
+          <input
+            id="ec-level"
+            name="level"
+            defaultValue={cls.level || ""}
+            placeholder="Trình độ"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-subject">
+            Môn học
+          </label>
+          <input
+            id="ec-subject"
+            name="subject"
+            list="subject-suggestions"
+            defaultValue={cls.subject}
+            placeholder="Môn học"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
         <datalist id="subject-suggestions">
           {SUBJECT_SUGGESTIONS.map((s) => (
             <option key={s} value={s} />
           ))}
         </datalist>
-        <select
-          name="language"
-          defaultValue={cls.language}
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        >
-          {Object.entries(LANGUAGE_LABELS).map(([v, label]) => (
-            <option key={v} value={v}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-lang">
+            Ngôn ngữ dạy
+          </label>
+          <select
+            id="ec-lang"
+            name="language"
+            defaultValue={cls.language}
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          >
+            {Object.entries(LANGUAGE_LABELS).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="col-span-2">
           <label className="block text-xs text-ink-500 mb-1">Lịch học</label>
           <div className="flex gap-4 text-sm">
@@ -115,36 +145,54 @@ export default function EditClassForm({ cls, channels = [] }: { cls: ClassRow; c
         </div>
         {scheduleType === "fixed" && (
           <>
-            <select
-              name="day_of_week"
-              defaultValue={cls.day_of_week}
-              className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-            >
-              {DAY_ORDER.map((d) => (
-                <option key={d} value={d}>
-                  {DAY_LABELS[d]}
-                </option>
-              ))}
-            </select>
-            <TimeSelect
-              name="start_time"
-              defaultValue={cls.start_time}
-              required
-              className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-              emptyLabel="Giờ học"
-            />
+            <div>
+              <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-day">
+                Thứ
+              </label>
+              <select
+                id="ec-day"
+                name="day_of_week"
+                defaultValue={cls.day_of_week}
+                className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+              >
+                {DAY_ORDER.map((d) => (
+                  <option key={d} value={d}>
+                    {DAY_LABELS[d]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-time">
+                Giờ học
+              </label>
+              <TimeSelect
+                id="ec-time"
+                name="start_time"
+                defaultValue={cls.start_time}
+                required
+                className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+                emptyLabel="Giờ học"
+              />
+            </div>
           </>
         )}
-        <select
-          name="duration_minutes"
-          defaultValue={String(cls.duration_minutes)}
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm col-span-2"
-        >
-          <option value="30">30 phút</option>
-          <option value="45">45 phút</option>
-          <option value="60">60 phút</option>
-          <option value="90">90 phút</option>
-        </select>
+        <div className="col-span-2">
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-duration">
+            Thời lượng buổi học
+          </label>
+          <select
+            id="ec-duration"
+            name="duration_minutes"
+            defaultValue={String(cls.duration_minutes)}
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          >
+            <option value="30">30 phút</option>
+            <option value="45">45 phút</option>
+            <option value="60">60 phút</option>
+            <option value="90">90 phút</option>
+          </select>
+        </div>
         <div className="col-span-2">
           <label className="block text-xs text-ink-500 mb-1" htmlFor="cls-meeting">
             Link phòng học online
@@ -184,17 +232,28 @@ export default function EditClassForm({ cls, channels = [] }: { cls: ClassRow; c
             compact
           />
         )}
-        <CountryField
-          id="cls-country"
-          defaultValue={cls.country}
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm"
-        />
-        <input
-          name="notes"
-          defaultValue={cls.notes || ""}
-          placeholder="Ghi chú"
-          className="rounded-xl border border-navy-200 px-3 py-2 text-sm col-span-2"
-        />
+        <div>
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="cls-country">
+            Khách đang ở nước nào
+          </label>
+          <CountryField
+            id="cls-country"
+            defaultValue={cls.country}
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
+        <div className="col-span-2">
+          <label className="block text-xs text-ink-500 mb-1" htmlFor="ec-notes">
+            Ghi chú
+          </label>
+          <input
+            id="ec-notes"
+            name="notes"
+            defaultValue={cls.notes || ""}
+            placeholder="Ghi chú"
+            className="w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"
+          />
+        </div>
       </div>
       {state.error && <p className="text-sm text-coral-600">{state.error}</p>}
       {state.success && <p className="text-sm text-mint-600">Đã lưu thay đổi.</p>}

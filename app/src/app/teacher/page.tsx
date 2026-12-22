@@ -14,7 +14,7 @@ import {
   movedClassesOn,
   courseByClass,
 } from "@/lib/queries";
-import { addDays, formatTimeRange, toISODate, todayISO, now } from "@/lib/format";
+import { addDays, formatTimeRange, toISODate, todayISO, now, vnDate } from "@/lib/format";
 import { ATTENDANCE_STATUS_LABELS, DAY_LABELS, personKey, teacherSees, scheduleStart } from "@/lib/types";
 import { buildBackupMessage } from "@/lib/messenger-backup";
 import MessengerBackupList, { type BackupItem } from "./messenger-backup";
@@ -41,6 +41,19 @@ export default async function TeacherTodayPage() {
   const nowMinutes = today.getHours() * 60 + today.getMinutes();
 
   const todaysAttendance = listAttendance({ teacherId, from: todayStr, to: todayStr });
+  // Lớp có lịch đúng hôm nay nhưng ghi "ngày bắt đầu" sau hôm nay (VD lúc tạo
+  // lớp chọn ngày học đầu là thứ Năm): không tự hiện vào danh sách, nhưng nêu
+  // ra để giáo viên hôm nay có dạy thì bấm điểm danh luôn.
+  const notStartedYet = listClassesForTeacher(teacherId)
+    .filter(
+      (c) =>
+        c.schedule_type === "fixed" &&
+        c.day_of_week === dow &&
+        c.status === "active" &&
+        scheduleStart(c) > todayStr &&
+        !todaysAttendance.some((a) => a.class_id === c.id)
+    )
+    .map(teacherSees);
   const attendanceByClassId = new Map(todaysAttendance.map((a) => [a.class_id, a]));
   const classes = [
     ...listClassesForTeacher(teacherId).filter(
@@ -198,6 +211,31 @@ export default async function TeacherTodayPage() {
             })}
           </ol>
         </section>
+      )}
+
+      {notStartedYet.length > 0 && (
+        <Card padded={false} className="border-amber-200">
+          <div className="px-4 py-3 border-b border-amber-100 bg-amber-50/60">
+            <p className="text-sm font-semibold text-amber-900">Lớp có lịch hôm nay nhưng ghi ngày bắt đầu sau hôm nay</p>
+            <p className="text-xs text-amber-800">Hôm nay có dạy thì bấm Điểm danh — ngày bắt đầu sẽ tự lùi về hôm nay.</p>
+          </div>
+          <ul className="divide-y divide-ivory-200">
+            {notStartedYet.map((c) => (
+              <li key={c.id} className="px-4 py-2.5 flex flex-wrap items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  <b className="text-ink-900">{c.student_name}</b>
+                  <span className="text-ink-500">
+                    {" "}
+                    · {c.subject} · {c.start_time} · bắt đầu từ {vnDate(scheduleStart(c))}
+                  </span>
+                </span>
+                <Link href={`/teacher/attendance?bu=${c.id}`} className={btn.primary}>
+                  Điểm danh hôm nay
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {classes.length > 0 && (
