@@ -107,6 +107,17 @@ export default async function TeacherDetailPage({
       }, new Map<string, typeof classes>())
       .values(),
   ];
+  // Chỉ đếm khách còn ít nhất một buổi đang học — khách đã ngừng hết nằm ở mục "Đã ngừng học".
+  // Gom theo phụ huynh như danh sách bên dưới, để số trên tiêu đề khớp số dòng.
+  const activeFamilies = [
+    ...customers
+      .filter((list) => list.some((c) => c.status !== "ended"))
+      .reduce((m, list) => {
+        const k = familyKey(list.find((c) => c.guardian_name?.trim()) ?? list[0]);
+        return m.set(k, [...(m.get(k) ?? []), list]);
+      }, new Map<string, (typeof customers)[number][]>())
+      .values(),
+  ];
   // Kỳ xem công: mặc định tháng này, đổi bằng nút tháng trước / tháng này.
   const sp = await searchParams;
   const month = monthRangeOf(todayISO());
@@ -213,11 +224,15 @@ export default async function TeacherDetailPage({
         <Card padded={false}>
           <CardHeader
             title="Lớp đang phụ trách"
-            count={new Set(customers.map((list) => familyKey(list.find((c) => c.guardian_name?.trim()) ?? list[0]))).size}
+            count={activeFamilies.length}
             icon={<IconClasses className="w-4.5 h-4.5 text-wood-500" />}
             action={
-              <span className="text-xs text-ink-500">
-                GV đã rà {customers.filter((list) => list.some((c) => c.info_checked_at)).length}/{customers.length} lớp
+              <span
+                className="text-xs text-ink-500"
+                title="Số lớp (đang học) giáo viên đã mở và bấm lưu ở trang Cập nhật lớp. Lớp chưa rà có nhãn đỏ “Chưa rà”."
+              >
+                GV đã rà {activeFamilies.filter((fam) => fam.every((list) => list.some((c) => c.info_checked_at))).length}/
+                {activeFamilies.length} lớp
               </span>
             }
           />

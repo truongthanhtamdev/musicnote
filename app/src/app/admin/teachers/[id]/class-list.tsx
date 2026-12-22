@@ -60,6 +60,73 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
     );
   }, [families, q]);
 
+  // Khách mà mọi buổi đều đã ngừng thì không còn "đang phụ trách": dồn xuống mục
+  // "Đã ngừng" gập lại ở cuối để danh sách chính chỉ còn lớp đang dạy.
+  const stopped = (fam: ClassRow[][]) => fam.flat().every((x) => x.status === "ended");
+  const activeRows = rows.filter((fam) => !stopped(fam));
+  const stoppedRows = rows.filter(stopped);
+
+  const renderFamily = (fam: ClassRow[][]) => {
+    const all = fam.flat();
+    const head = all.find((x) => x.guardian_name?.trim()) ?? all[0];
+    const parent = head.guardian_name?.trim() && head.guardian_name.trim() !== head.student_name.trim() ? head.guardian_name.trim() : null;
+    const fixedAt = all.some((x) => x.schedule_fixed_at);
+    const kids = [...new Set(all.map((x) => x.student_name))];
+    // "Chưa rà": giáo viên chưa bấm lưu khách này ở trang Cập nhật lớp lần nào.
+    const unchecked = !stopped(fam) && fam.some((list) => !list.some((x) => x.info_checked_at));
+    return (
+      <li
+        key={head.id}
+        className={`px-5 py-2 flex items-start gap-2 text-sm transition ${
+          fixedAt ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
+        }`}
+        title={fixedAt ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
+      >
+        <div className="min-w-0 flex-1">
+          {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
+          <Link href={`/admin/classes/${fam[0][0].id}`} className="font-medium text-ink-900 hover:underline">
+            {parent ? `PH ${parent}` : head.student_name}
+            {parent && fam.length === 1 && <span className="font-normal text-ink-500"> · {kids.join(", ")}</span>}
+          </Link>
+          {fam.length > 1 && <span className="ml-1.5 text-[11px] font-semibold text-wood-700">{kids.length} bé · {fam.length} lớp</span>}
+          {fam.length === 1 && liveOf(fam[0]).length > 1 && (
+            <span className="ml-1.5 text-[11px] font-semibold text-navy-600">{liveOf(fam[0]).length} buổi/tuần</span>
+          )}
+          {fixedAt && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
+          {unchecked && (
+            <span
+              className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-coral-50 px-1.5 py-0.5 text-[11px] font-semibold text-coral-600"
+              title="Giáo viên chưa rà (chưa bấm lưu) khách này ở trang Cập nhật lớp"
+            >
+              Chưa rà
+            </span>
+          )}
+          {fam.length > 1 && (
+            <ul className="mt-1 space-y-1 border-l-2 border-wood-200 pl-2.5">
+              {fam.map((list) => (
+                <li key={list[0].id} className="flex items-start gap-2 text-[13px]">
+                  <Link href={`/admin/classes/${list[0].id}`} className="min-w-0 flex-1 text-ink-800 hover:underline">
+                    {[...new Set(list.map((x) => x.student_name))].join(", ")}
+                    <span className="text-ink-500"> · {list[0].subject}</span>
+                    {liveOf(list).length > 1 && (
+                      <span className="ml-1 text-[11px] font-semibold text-navy-600">{liveOf(list).length} buổi/tuần</span>
+                    )}
+                  </Link>
+                  <Schedules list={list} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <GroupLinkChips
+          groupUrl={all.find((x) => x.messenger_url)?.messenger_url}
+          facebookUrl={all.find((x) => x.facebook_url)?.facebook_url}
+        />
+        {fam.length === 1 && <Schedules list={fam[0]} />}
+      </li>
+    );
+  };
+
   return (
     <>
       <div className="px-5 pb-3 pt-1 relative">
@@ -83,58 +150,21 @@ export default function TeacherClassList({ classes }: { classes: ClassRow[] }) {
           }
         />
       ) : (
-        <ul className="divide-y divide-navy-100">
-          {rows.map((fam) => {
-            const all = fam.flat();
-            const head = all.find((x) => x.guardian_name?.trim()) ?? all[0];
-            const parent = head.guardian_name?.trim() && head.guardian_name.trim() !== head.student_name.trim() ? head.guardian_name.trim() : null;
-            const fixedAt = all.some((x) => x.schedule_fixed_at);
-            const kids = [...new Set(all.map((x) => x.student_name))];
-            return (
-              <li
-                key={head.id}
-                className={`px-5 py-2 flex items-start gap-2 text-sm transition ${
-                  fixedAt ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-ivory-50"
-                }`}
-                title={fixedAt ? "Giáo viên đã sửa lịch lớp này ở trang Cập nhật lớp" : undefined}
-              >
-                <div className="min-w-0 flex-1">
-                  {/* Tên phụ huynh trước, bé sau — quản lý theo khách (người đóng tiền). */}
-                  <Link href={`/admin/classes/${fam[0][0].id}`} className="font-medium text-ink-900 hover:underline">
-                    {parent ? `PH ${parent}` : head.student_name}
-                    {parent && fam.length === 1 && <span className="font-normal text-ink-500"> · {kids.join(", ")}</span>}
-                  </Link>
-                  {fam.length > 1 && <span className="ml-1.5 text-[11px] font-semibold text-wood-700">{kids.length} bé · {fam.length} lớp</span>}
-                  {fam.length === 1 && liveOf(fam[0]).length > 1 && (
-                    <span className="ml-1.5 text-[11px] font-semibold text-navy-600">{liveOf(fam[0]).length} buổi/tuần</span>
-                  )}
-                  {fixedAt && <span className="ml-1.5 text-[11px] font-semibold text-amber-700">🟨 GV sửa lịch</span>}
-                  {fam.length > 1 && (
-                    <ul className="mt-1 space-y-1 border-l-2 border-wood-200 pl-2.5">
-                      {fam.map((list) => (
-                        <li key={list[0].id} className="flex items-start gap-2 text-[13px]">
-                          <Link href={`/admin/classes/${list[0].id}`} className="min-w-0 flex-1 text-ink-800 hover:underline">
-                            {[...new Set(list.map((x) => x.student_name))].join(", ")}
-                            <span className="text-ink-500"> · {list[0].subject}</span>
-                            {liveOf(list).length > 1 && (
-                              <span className="ml-1 text-[11px] font-semibold text-navy-600">{liveOf(list).length} buổi/tuần</span>
-                            )}
-                          </Link>
-                          <Schedules list={list} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <GroupLinkChips
-                  groupUrl={all.find((x) => x.messenger_url)?.messenger_url}
-                  facebookUrl={all.find((x) => x.facebook_url)?.facebook_url}
-                />
-                {fam.length === 1 && <Schedules list={fam[0]} />}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {activeRows.length > 0 ? (
+            <ul className="divide-y divide-navy-100">{activeRows.map(renderFamily)}</ul>
+          ) : (
+            <p className="px-5 py-3 text-sm text-ink-400">Không có lớp nào đang học.</p>
+          )}
+          {stoppedRows.length > 0 && (
+            <details className="border-t border-navy-100">
+              <summary className="cursor-pointer px-5 py-2 text-xs font-semibold text-ink-500 hover:text-ink-700">
+                Đã ngừng học ({stoppedRows.length}) — mọi buổi đều đã ngừng, không tính vào số lớp
+              </summary>
+              <ul className="divide-y divide-navy-100 opacity-70">{stoppedRows.map(renderFamily)}</ul>
+            </details>
+          )}
+        </>
       )}
 
       {q && rows.length > 0 && (
