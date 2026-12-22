@@ -29,6 +29,7 @@ const STATUS_STYLE: Record<AttendanceStatus, string> = {
 export default function MakeupAttendanceForm({
   classes,
   preselect,
+  startOpen = false,
 }: {
   classes: {
     id: number;
@@ -40,6 +41,8 @@ export default function MakeupAttendanceForm({
   }[];
   /** Mở sẵn form cho lớp này — bấm "Điểm danh buổi vừa học" từ trang Học viên. */
   preselect?: number;
+  /** Mở sẵn form (chưa chọn lớp) — bấm "Điểm danh lớp ngoài lịch" ở trang Hôm nay. */
+  startOpen?: boolean;
 }) {
   const pre = preselect ? classes.find((c) => c.id === preselect) : undefined;
   // Chọn lớp là ô "Buổi thứ mấy" tự điền số tiếp theo, giáo viên vẫn sửa được.
@@ -47,7 +50,7 @@ export default function MakeupAttendanceForm({
     pre?.nextNumber !== undefined && pre.nextNumber > 0 ? String(pre.nextNumber) : ""
   );
   const [isTrial, setIsTrial] = useState(pre?.nextNumber === 0);
-  const [open, setOpen] = useState(!!pre);
+  const [open, setOpen] = useState(!!pre || startOpen);
   const [classId, setClassId] = useState(pre ? String(pre.id) : "");
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await markAttendanceAction(prev, fd);

@@ -294,14 +294,39 @@ export async function addWeeklySlotAction(
 
   const siblings = db
     .prepare(
-      "SELECT day_of_week, start_time FROM classes WHERE id = ? OR (package_id IS NOT NULL AND package_id = ?)"
+      `SELECT id, day_of_week, start_time, status, deleted_at FROM classes
+        WHERE schedule_type = 'fixed' AND (id = ? OR (package_id IS NOT NULL AND package_id = ?))`
     )
-    .all(classId, cls.package_id) as { day_of_week: number; start_time: string }[];
-  if (siblings.some((s) => s.day_of_week === dayOfWeek && s.start_time === startTime)) {
+    .all(classId, cls.package_id) as { id: number; day_of_week: number; start_time: string; status: string; deleted_at: string | null }[];
+  const same = siblings.filter((s) => s.day_of_week === dayOfWeek && s.start_time === startTime && !s.deleted_at);
+  if (same.some((s) => s.status !== "ended")) {
     return { error: "Buổi này đã có trong lịch của lớp" };
   }
   if (cls.teacher_id && !isTeacherAvailable(cls.teacher_id, dayOfWeek, startTime, durationMinutes)) {
     return { error: "Giáo viên đã bận vào giờ này" };
+  }
+  // Khách từng học đúng thứ + giờ này rồi ngừng: mở lại buổi cũ (giữ lịch sử
+  // điểm danh của nó) thay vì báo trùng hay tạo thêm một dòng mới.
+  const stopped = same.find((s) => s.status === "ended");
+  if (stopped) {
+    db.prepare(
+      `UPDATE classes SET status = ?, stage = ?, paused_until = ?, duration_minutes = ?, teacher_id = ?, merged_into = NULL,
+              start_date = ?, messenger_url = COALESCE(messenger_url, ?)
+        WHERE id = ?`
+    ).run(
+      cls.status,
+      cls.stage,
+      cls.paused_until,
+      durationMinutes,
+      cls.teacher_id,
+      toISODate(nextOccurrence(dayOfWeek)),
+      cls.messenger_url ?? null,
+      stopped.id
+    );
+    logAudit(session, "lop_hoc", `Mở lại buổi ${DAY_LABELS[dayOfWeek]} ${startTime} của ${cls.student_name} (buổi này từng ngừng)`);
+    revalidateClassViews(classId);
+    revalidatePath("/teacher", "layout");
+    return { success: true };
   }
 
   // Buổi thêm sau không phải buổi học thử của lớp, nên trial_pending để 0.

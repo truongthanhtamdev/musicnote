@@ -151,11 +151,16 @@ export default async function TeacherTodayPage() {
           <EmptyState
             icon={<IconMusic className="w-7 h-7" />}
             title="Hôm nay bạn không có lớp nào"
-            description="Xem lịch dạy cả tuần để chuẩn bị cho các buổi sắp tới."
+            description="Hôm nay có dạy mà không thấy lớp (lớp linh động, học bù, đổi lịch)? Bấm “Điểm danh lớp ngoài lịch”."
             action={
-              <Link href="/teacher/schedule" className={btn.secondary}>
-                Xem lịch dạy
-              </Link>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link href="/teacher/attendance?them=1" className={btn.primary}>
+                  Điểm danh lớp ngoài lịch
+                </Link>
+                <Link href="/teacher/schedule" className={btn.secondary}>
+                  Xem lịch dạy
+                </Link>
+              </div>
             }
           />
         </Card>
@@ -193,6 +198,15 @@ export default async function TeacherTodayPage() {
             })}
           </ol>
         </section>
+      )}
+
+      {classes.length > 0 && (
+        <p className="text-sm text-ink-500">
+          Dạy lớp không có trong danh sách (lớp linh động, học bù, đổi lịch)?{" "}
+          <Link href="/teacher/attendance?them=1" className="font-semibold text-wood-700 hover:underline">
+            Điểm danh lớp ngoài lịch →
+          </Link>
+        </p>
       )}
 
       {doneItems.length > 0 && <DoneTodayList items={doneItems} />}

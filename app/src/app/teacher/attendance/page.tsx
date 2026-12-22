@@ -34,7 +34,7 @@ import { missedRowsForTeacher } from "../missed-rows";
 export default async function TeacherAttendanceHistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; classId?: string; bu?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; classId?: string; bu?: string; them?: string }>;
 }) {
   const session = await getSession();
   const sp = await searchParams;
@@ -106,7 +106,9 @@ export default async function TeacherAttendanceHistoryPage({
             "Toàn bộ buổi bạn đã ghi nhận, kể cả buổi học bù và buổi học thử. Ghi sai thì bấm Sửa (đổi trạng thái, số buổi, nội dung) hoặc Xoá buổi điểm danh nhầm. Buổi đã qua ngày vẫn sửa được tới khi bạn xác nhận Công đúng của tháng đó; sửa sau ngày học thì quản lý sẽ thấy dấu “GV sửa lại”."
           )
         }
-        action={<MakeupAttendanceForm classes={myClasses} preselect={sp.bu ? Number(sp.bu) : undefined} />}
+        action={
+          <MakeupAttendanceForm classes={myClasses} preselect={sp.bu ? Number(sp.bu) : undefined} startOpen={sp.them === "1"} />
+        }
       />
 
       <MissedCheckinPanel rows={missedRows} quota={getLateCheckinQuota()} />
