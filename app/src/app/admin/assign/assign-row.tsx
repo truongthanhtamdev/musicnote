@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { foldVietnamese } from "@/lib/format";
+import { filterByGivenName } from "@/lib/format";
 import { assignTeacherAction } from "@/actions/classes";
 import { IconCheckCircle } from "@/components/icons";
 
@@ -30,8 +30,8 @@ export default function AssignRow({
   const [isPending, startTransition] = useTransition();
   // Gõ tên riêng (VD "Vân", "duy") là lọc ra giáo viên — tên đầy đủ bắt đầu bằng họ nên khó tìm bằng mắt.
   const [q, setQ] = useState("");
-  const needle = foldVietnamese(q.trim());
-  const shown = needle ? teachers.filter((t) => foldVietnamese(t.name).includes(needle)) : teachers;
+  const needle = q.trim();
+  const shown = filterByGivenName(teachers, q);
 
   return (
     <div className="flex flex-wrap gap-2">

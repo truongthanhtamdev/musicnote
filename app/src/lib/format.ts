@@ -261,3 +261,42 @@ export function freshScheduleFix(utc: string | null | undefined, at: Date = now(
   const t = new Date(`${utc.replace(" ", "T")}Z`).getTime();
   return !Number.isNaN(t) && at.getTime() - t < SCHEDULE_FIX_SHOW_DAYS * 86400000;
 }
+
+/** Tên riêng của giáo viên (chữ cuối): "Phan Minh Nhật" → "Nhật", "MR Thiện" → "Thiện". */
+export function givenName(name: string): string {
+  const words = name.replace(/\(.*?\)/g, " ").trim().split(/\s+/).filter(Boolean);
+  return words[words.length - 1] || name;
+}
+
+/**
+ * Nhãn trong ô chọn giáo viên: tên riêng đứng trước ("Nhật · Phan Minh Nhật") để
+ * mở danh sách gõ một chữ cái là nhảy tới đúng tên riêng, không phải họ.
+ */
+export function nameGivenFirst(name: string): string {
+  const g = givenName(name);
+  return g === name.trim() ? name : `${g} · ${name}`;
+}
+
+/** Xếp danh sách theo tên riêng (A→Z tiếng Việt), trùng tên riêng thì theo họ tên đầy đủ. */
+export function sortByGivenName<T extends { name: string }>(list: T[]): T[] {
+  return [...list].sort(
+    (a, b) => givenName(a.name).localeCompare(givenName(b.name), "vi") || a.name.localeCompare(b.name, "vi")
+  );
+}
+
+/**
+ * Lọc theo ô "Tìm GV": gõ chữ đầu tên riêng là ra ("n" → Nhật, Nam…). Không ai có
+ * tên riêng như vậy thì mới tìm theo chữ đầu của từ bất kỳ, rồi theo chuỗi con.
+ */
+export function filterByGivenName<T extends { name: string }>(list: T[], query: string): T[] {
+  const needle = foldVietnamese(query.trim());
+  if (!needle) return list;
+  const fold = (t: T) => foldVietnamese(t.name.replace(/\(.*?\)/g, " "));
+  if (!needle.includes(" ")) {
+    const byGiven = list.filter((t) => foldVietnamese(givenName(t.name)).startsWith(needle));
+    if (byGiven.length) return byGiven;
+  }
+  const byWord = list.filter((t) => ` ${fold(t)}`.includes(` ${needle}`));
+  if (byWord.length) return byWord;
+  return list.filter((t) => fold(t).includes(needle));
+}

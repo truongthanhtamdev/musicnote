@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { foldVietnamese } from "@/lib/format";
+import { filterByGivenName, nameGivenFirst, sortByGivenName } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { assignTeacherAction } from "@/actions/classes";
 import DeleteClassButton from "../delete-class-button";
@@ -40,8 +40,10 @@ export default function ClassActions({
   const router = useRouter();
   // Gõ tên riêng để lọc danh sách giáo viên trong ô chọn (giáo viên đang dạy lớp luôn còn trong danh sách).
   const [q, setQ] = useState("");
-  const needle = foldVietnamese(q.trim());
-  const options = needle ? teachers.filter((t) => t.id === teacherId || foldVietnamese(t.name).includes(needle)) : teachers;
+  const needle = q.trim();
+  const sorted = sortByGivenName(teachers);
+  const found = new Set(filterByGivenName(sorted, q).map((t) => t.id));
+  const options = needle ? sorted.filter((t) => t.id === teacherId || found.has(t.id)) : sorted;
 
   return (
     <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -69,7 +71,7 @@ export default function ClassActions({
         {needle && options.every((t) => t.id === teacherId) && <option disabled>Không có GV tên “{q}”</option>}
         {options.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.name} {t.available ? "" : "(bận giờ này)"}
+            {nameGivenFirst(t.name)} {t.available ? "" : "(bận giờ này)"}
           </option>
         ))}
       </select>

@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/guard";
 import { MANAGE_ROLES, isPaidSession } from "@/lib/types";
 import { getClass, getLateCheckinQuota, listAttendance, listTeachers, sessionNumberMap, sessionPoolClassIds } from "@/lib/queries";
 import { lateVerdictsFor } from "@/lib/late-rules";
-import { todayISO, addDays, toISODate, now } from "@/lib/format";
+import { todayISO, addDays, toISODate, now, nameGivenFirst, sortByGivenName } from "@/lib/format";
 import {
   IconAlert,
   IconCalendarCheck,
@@ -155,9 +155,9 @@ export default async function AttendancePage({
               className={`${field} w-auto`}
             >
               <option value="">Tất cả</option>
-              {teachers.map((t) => (
+              {sortByGivenName(teachers).map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {nameGivenFirst(t.name)}
                 </option>
               ))}
             </select>

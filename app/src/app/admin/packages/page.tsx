@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
 import { listTeachers } from "@/lib/queries";
-import { vnDate } from "@/lib/format";
+import { vnDate, nameGivenFirst, sortByGivenName } from "@/lib/format";
 import { filterPackageRows, listPackageRows, type PackageSP } from "./filters";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import DoneCheckbox from "./done-checkbox";
@@ -172,9 +172,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
               aria-label="Lọc theo giáo viên"
             >
               <option value="">Tất cả giáo viên</option>
-              {teachers.map((t) => (
+              {sortByGivenName(teachers).map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {nameGivenFirst(t.name)}
                 </option>
               ))}
             </AutoSubmitSelect>

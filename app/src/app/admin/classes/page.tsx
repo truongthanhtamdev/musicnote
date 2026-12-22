@@ -10,7 +10,7 @@ import {
   listStaff,
 } from "@/lib/queries";
 import { CLASS_STAGES, childName, formatClassSchedule, MANAGE_ROLES, parentName, shortDayLabel } from "@/lib/types";
-import { formatVND } from "@/lib/format";
+import { formatVND, nameGivenFirst, sortByGivenName } from "@/lib/format";
 import { IconAlert, IconClasses, IconSearch, IconWallet, SubjectIcon } from "@/components/icons";
 import {
   Avatar,
@@ -181,9 +181,9 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
             aria-label="Lọc theo giáo viên"
           >
             <option value="">Tất cả giáo viên</option>
-            {teachers.map((t) => (
+            {sortByGivenName(teachers).map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {nameGivenFirst(t.name)}
               </option>
             ))}
           </select>

@@ -1,5 +1,6 @@
 "use client";
 
+import { nameGivenFirst, sortByGivenName } from "@/lib/format";
 import { useActionState, useRef, useEffect, useState } from "react";
 import { createClassAction } from "@/actions/classes";
 import type { FormState } from "@/actions/teachers";
@@ -279,9 +280,9 @@ export default function NewClassForm({
                 </label>
                 <select id="a-teacher" name="teacher_id" defaultValue="" className={field}>
                   <option value="">Chưa xếp giáo viên</option>
-                  {teachers.map((t) => (
+                  {sortByGivenName(teachers).map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}
+                      {nameGivenFirst(t.name)}
                     </option>
                   ))}
                 </select>
