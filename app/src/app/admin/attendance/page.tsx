@@ -143,7 +143,13 @@ export default async function AttendancePage({
       )}
 
       <AttendanceExcelPanel
-        downloadHref={`/admin/attendance/excel${qs({ teacherId: studentClass ? undefined : teacherId, classId: studentClass?.id })}`}
+        from={from}
+        to={to}
+        extraQuery={[
+          !studentClass && teacherId ? `&teacherId=${teacherId}` : "",
+          studentClass ? `&classId=${studentClass.id}` : "",
+          sp.status ? `&status=${encodeURIComponent(sp.status)}` : "",
+        ].join("")}
       />
 
       <Card padded={false}>

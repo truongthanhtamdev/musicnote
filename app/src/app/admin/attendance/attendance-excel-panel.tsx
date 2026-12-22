@@ -9,7 +9,21 @@ import { btn, field } from "@/components/ui";
  * Sửa điểm danh bằng Excel: tải file (theo bộ lọc đang chọn) → sửa → tải lên.
  * Luôn "Xem trước" để soát danh sách thay đổi rồi mới "Cập nhật vào hệ thống".
  */
-export default function AttendanceExcelPanel({ downloadHref }: { downloadHref: string }) {
+export default function AttendanceExcelPanel({
+  from,
+  to,
+  extraQuery,
+}: {
+  /** Khoảng ngày đang lọc trên trang — mặc định cho ô ngày của file. */
+  from: string;
+  to: string;
+  /** Bộ lọc khác của trang (giáo viên, trạng thái, học viên), dạng "&teacherId=6". */
+  extraQuery: string;
+}) {
+  const [fromDate, setFromDate] = useState(from);
+  const [toDate, setToDate] = useState(to);
+  const badRange = !!fromDate && !!toDate && fromDate > toDate;
+  const downloadHref = `/admin/attendance/excel?from=${fromDate}&to=${toDate}${extraQuery}`;
   const [state, action, pending] = useActionState(importAttendanceExcelAction, {} as AttendanceExcelReport);
   // Giữ file trong state: React xoá ô chọn file sau mỗi lần action chạy xong.
   const [file, setFile] = useState<File | null>(null);
@@ -30,11 +44,36 @@ export default function AttendanceExcelPanel({ downloadHref }: { downloadHref: s
       <div className="space-y-3 border-t border-navy-100 p-4">
         <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-600">
           <li>
-            Chọn khoảng ngày / giáo viên ở bộ lọc phía trên, rồi{" "}
-            <a href={downloadHref} className="font-semibold text-wood-600 hover:underline">
-              ⬇ tải Excel điểm danh
-            </a>
-            .
+            Chọn từ ngày nào đến ngày nào rồi tải file (giáo viên / trạng thái theo bộ lọc phía dưới):
+            <span className="mt-1.5 flex flex-wrap items-center gap-2">
+              <label className="text-xs text-ink-500" htmlFor="ax-from">
+                Từ ngày
+              </label>
+              <input
+                id="ax-from"
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="w-40 rounded-xl border border-navy-200 bg-white px-3 py-1.5 text-sm tabular"
+              />
+              <label className="text-xs text-ink-500" htmlFor="ax-to">
+                đến ngày
+              </label>
+              <input
+                id="ax-to"
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="w-40 rounded-xl border border-navy-200 bg-white px-3 py-1.5 text-sm tabular"
+              />
+              {badRange ? (
+                <span className="text-xs text-coral-700">“Từ ngày” phải trước “đến ngày”</span>
+              ) : (
+                <a href={downloadHref} className={btn.secondary}>
+                  ⬇ Tải Excel điểm danh
+                </a>
+              )}
+            </span>
           </li>
           <li>
             Sửa ô trắng trên file: trạng thái, ngày, học thử, nội dung bài, ghi chú, học bù, nhận xét. Gõ <b>X</b> ở cột XOÁ để xoá buổi trùng.
