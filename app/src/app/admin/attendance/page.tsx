@@ -23,6 +23,7 @@ import {
   label,
 } from "@/components/ui";
 import AttendanceRow from "./attendance-row";
+import AttendanceExcelPanel from "./attendance-excel-panel";
 
 export default async function AttendancePage({
   searchParams,
@@ -140,6 +141,10 @@ export default async function AttendancePage({
           </Link>
         </div>
       )}
+
+      <AttendanceExcelPanel
+        downloadHref={`/admin/attendance/excel${qs({ teacherId: studentClass ? undefined : teacherId, classId: studentClass?.id })}`}
+      />
 
       <Card padded={false}>
         <form className="p-4 border-b border-navy-100 flex flex-wrap gap-3 items-end">

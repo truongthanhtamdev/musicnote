@@ -4,7 +4,7 @@ import crypto from "crypto";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { inNightGrace, nowHHMM, teacherCanEditAttendance, todayISO } from "@/lib/format";
+import { foldVietnamese, inNightGrace, nowHHMM, teacherCanEditAttendance, todayISO, vnDate } from "@/lib/format";
 import { assertRole } from "@/lib/guard";
 import {
   baselineForStatedNumber,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/queries";
 import {
   ATTENDANCE_STATUS_LABELS,
+  type AttendanceRow,
   hasRescheduleInfo,
   type AttendanceStatus,
   MANAGE_ROLES,
@@ -26,6 +27,14 @@ import { logAudit } from "@/lib/audit";
 import { awardTrialBonus } from "@/lib/bonus";
 import type { FormState } from "./teachers";
 import { autoStage } from "@/lib/class-stage";
+import {
+  parseSheetDate,
+  parseSheetStatus,
+  parseSheetTime,
+  readAttendanceXlsx,
+  type AttendanceExcelReport,
+  type AttXlsxRow,
+} from "@/lib/attendance-excel";
 
 const VALID_STATUS: AttendanceStatus[] = [
   "completed",
@@ -524,4 +533,283 @@ export async function dismissMissedSessionAction(classId: number, sessionDate: s
   );
   revalidatePath("/teacher", "layout");
   return {};
+}
+
+/**
+ * Tải lên file Excel điểm danh đã sửa (lib/attendance-excel.ts). Dòng có ID buổi
+ * là sửa buổi đó (hoặc xoá nếu cột XOÁ ghi X); dòng không có ID buổi mà có ID
+ * lớp + ngày là thêm buổi bị sót, ghi cho giáo viên đang dạy lớp. Dòng không
+ * khác gì hệ thống thì bỏ qua. commit = "0" chỉ xem trước, không ghi gì.
+ */
+export async function importAttendanceExcelAction(
+  _prev: AttendanceExcelReport,
+  formData: FormData
+): Promise<AttendanceExcelReport> {
+  const session = await assertRole(MANAGE_ROLES);
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Chọn file Excel điểm danh đã sửa" };
+  if (file.size > 15 * 1024 * 1024) return { error: "File quá lớn (tối đa 15MB)" };
+  const commit = formData.get("commit") === "1";
+
+  let rows: AttXlsxRow[];
+  try {
+    rows = await readAttendanceXlsx(Buffer.from(await file.arrayBuffer()));
+  } catch {
+    return { error: "Không đọc được file — dùng đúng file .xlsx tải từ nút “Tải Excel để sửa” ở trang Điểm danh." };
+  }
+  if (!rows.length) return { error: "File không có dòng điểm danh nào (cần cột “ID buổi” như file tải về)." };
+
+  const errors: NonNullable<AttendanceExcelReport["errors"]> = [];
+  const changes: NonNullable<AttendanceExcelReport["changes"]> = [];
+  let applied = 0;
+  const seenIds = new Set<number>();
+  const newKeys = new Set<string>();
+  const label = (s: AttendanceStatus) => ATTENDANCE_STATUS_LABELS[s];
+  const yes = (v: string) => ["x", "co", "1", "yes", "tinh", "tinh buoi"].includes(foldVietnamese(v).trim());
+  const no = (v: string) => ["khong", "0", "no", "khong tinh"].includes(foldVietnamese(v).trim());
+  const short = (v: string | null | undefined) => {
+    const t = (v ?? "").replace(/\s+/g, " ").trim();
+    return t ? `“${t.length > 40 ? `${t.slice(0, 40)}…` : t}”` : "(trống)";
+  };
+
+  for (const r of rows) {
+    const fail = (message: string) => errors.push({ row: r.row, message });
+    const remove = r.remove.trim() !== "" && ["x", "xoa"].includes(foldVietnamese(r.remove).trim());
+    const date = parseSheetDate(r.date);
+    const makeupDate = parseSheetDate(r.makeupDate);
+    const makeupTime = parseSheetTime(r.makeupTime);
+
+    if (r.id) {
+      const id = Number(r.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        fail(`ID buổi “${r.id}” không hợp lệ`);
+        continue;
+      }
+      if (seenIds.has(id)) {
+        fail(`ID buổi ${id} bị lặp trong file`);
+        continue;
+      }
+      seenIds.add(id);
+      const ex = db
+        .prepare("SELECT a.*, c.student_name FROM attendance a JOIN classes c ON c.id = a.class_id WHERE a.id = ?")
+        .get(id) as (AttendanceRow & { student_name: string }) | undefined;
+      if (!ex) {
+        fail(`Không tìm thấy buổi ID ${id} (có thể đã bị xoá)`);
+        continue;
+      }
+      if (remove) {
+        changes.push({ row: r.row, id, name: ex.student_name, items: [`Xoá buổi ${vnDate(ex.session_date)} (${label(ex.status)})`] });
+        if (commit) {
+          const res = await deleteAttendanceAction(id);
+          if (res.error) fail(res.error);
+          else applied++;
+        }
+        continue;
+      }
+      if (date === null || !date) {
+        fail(date === null ? `Ngày học “${r.date}” không đúng dạng dd/mm/yyyy` : "Thiếu ngày học");
+        continue;
+      }
+      const status = r.status.trim() ? parseSheetStatus(r.status) : ex.status;
+      if (!status) {
+        fail(`Trạng thái “${r.status}” không có — chọn Đã dạy, GV vắng, HS vắng hoặc Dời lịch`);
+        continue;
+      }
+      let counts = 0;
+      if (status === "student_absent") {
+        if (yes(r.counts)) counts = 1;
+        else if (no(r.counts)) counts = 0;
+        else if (!r.counts.trim() && ex.status === "student_absent") counts = ex.counts_as_used ? 1 : 0;
+        else {
+          fail("HS vắng: ghi “Có” (tính buổi) hoặc “Không” ở cột “HS vắng: tính buổi?”");
+          continue;
+        }
+      }
+      if (makeupDate === null || makeupTime === null) {
+        fail(makeupDate === null ? `Ngày học bù “${r.makeupDate}” không đúng dạng dd/mm/yyyy` : `Giờ học bù “${r.makeupTime}” không đúng (VD 19:00)`);
+        continue;
+      }
+      const trial = yes(r.trial) ? 1 : 0;
+      const keepMakeup = hasRescheduleInfo(status);
+      const next = {
+        session_date: date,
+        status,
+        counts_as_used: counts,
+        is_trial: trial,
+        lesson_content: r.content.trim() || null,
+        note: r.note.trim() || null,
+        rescheduled_to_date: keepMakeup ? makeupDate || null : null,
+        rescheduled_to_time: keepMakeup ? makeupTime || null : null,
+        student_comment: r.comment.trim().slice(0, 5000) || null,
+        homework: r.homework.trim().slice(0, 5000) || null,
+      };
+      const items: string[] = [];
+      // Excel trả xuống dòng dạng "\n", trong hệ thống có chỗ lưu "\r\n" — coi là như nhau.
+      const norm = (v: unknown) => String(v ?? "").replace(/\r\n?/g, "\n").trim();
+      const same = (a: unknown, b: unknown) => norm(a) === norm(b);
+      if (next.session_date !== ex.session_date) items.push(`Ngày ${vnDate(ex.session_date)} → ${vnDate(next.session_date)}`);
+      if (next.status !== ex.status || (status === "student_absent" && next.counts_as_used !== (ex.counts_as_used ? 1 : 0))) {
+        const tag = (s: AttendanceStatus, c: number) => label(s) + (s === "student_absent" ? (c ? " (tính buổi)" : " (không tính)") : "");
+        items.push(`Trạng thái ${tag(ex.status, ex.counts_as_used)} → ${tag(next.status, next.counts_as_used)}`);
+      }
+      if (next.is_trial !== (ex.is_trial ? 1 : 0)) items.push(next.is_trial ? "Đánh dấu học thử" : "Bỏ học thử");
+      if (!same(next.lesson_content, ex.lesson_content)) items.push(`Nội dung bài: ${short(next.lesson_content)}`);
+      if (!same(next.note, ex.note)) items.push(`Ghi chú: ${short(next.note)}`);
+      if (!same(next.rescheduled_to_date, ex.rescheduled_to_date) || !same(next.rescheduled_to_time, ex.rescheduled_to_time)) {
+        items.push(
+          next.rescheduled_to_date || next.rescheduled_to_time
+            ? `Học bù ${next.rescheduled_to_date ? vnDate(next.rescheduled_to_date) : ""} ${next.rescheduled_to_time ?? ""}`.trim()
+            : "Bỏ ngày học bù"
+        );
+      }
+      if (!same(next.student_comment, ex.student_comment)) items.push(`Nhận xét: ${short(next.student_comment)}`);
+      if (!same(next.homework, ex.homework)) items.push(`BTVN: ${short(next.homework)}`);
+      if (!items.length) continue;
+      if (
+        next.session_date !== ex.session_date &&
+        db.prepare("SELECT 1 FROM attendance WHERE class_id = ? AND session_date = ? AND id <> ?").get(ex.class_id, next.session_date, id)
+      ) {
+        fail(`Lớp này đã có buổi điểm danh ngày ${vnDate(next.session_date)} — không đổi ngày trùng được`);
+        continue;
+      }
+      changes.push({ row: r.row, id, name: ex.student_name, items });
+      if (!commit) continue;
+      db.transaction(() => {
+        db.prepare(
+          `UPDATE attendance SET session_date = ?, status = ?, counts_as_used = ?, is_trial = ?, lesson_content = ?, note = ?,
+             rescheduled_to_date = ?, rescheduled_to_time = ?, student_comment = ?, homework = ? WHERE id = ?`
+        ).run(
+          next.session_date,
+          next.status,
+          next.counts_as_used,
+          next.is_trial,
+          next.lesson_content,
+          next.note,
+          next.rescheduled_to_date,
+          next.rescheduled_to_time,
+          next.student_comment,
+          next.homework,
+          id
+        );
+        // Sao khách chấm neo theo lớp + ngày: đổi ngày buổi thì đổi theo.
+        if (next.session_date !== ex.session_date) {
+          db.prepare("UPDATE session_ratings SET session_date = ? WHERE class_id = ? AND session_date = ?").run(
+            next.session_date,
+            ex.class_id,
+            ex.session_date
+          );
+        }
+      })();
+      awardTrialBonus(id);
+      autoStage(ex.class_id, { realSessionDone: next.status === "completed" && !next.is_trial });
+      logAudit(session, "diem_danh", `Sửa điểm danh bằng Excel: ${ex.student_name} ngày ${vnDate(ex.session_date)} — ${items.join(" · ")}`);
+      applied++;
+      continue;
+    }
+
+    // Không có ID buổi: thêm buổi bị sót cho lớp.
+    if (remove) continue;
+    const classId = Number(r.classId);
+    const cls = Number.isInteger(classId) && classId > 0
+      ? (db
+          .prepare(
+            "SELECT c.id, c.student_name, c.teacher_id, c.trial_pending, u.name AS teacher_name FROM classes c LEFT JOIN users u ON u.id = c.teacher_id WHERE c.id = ? AND c.deleted_at IS NULL"
+          )
+          .get(classId) as
+          | { id: number; student_name: string; teacher_id: number | null; trial_pending: number; teacher_name: string | null }
+          | undefined)
+      : undefined;
+    if (!cls) {
+      fail(`Không tìm thấy lớp ID “${r.classId}”`);
+      continue;
+    }
+    if (!cls.teacher_id) {
+      fail(`Lớp ${cls.student_name} chưa có giáo viên — giao lớp trước rồi mới thêm buổi`);
+      continue;
+    }
+    if (date === null || !date) {
+      fail(date === null ? `Ngày học “${r.date}” không đúng dạng dd/mm/yyyy` : "Dòng mới: thiếu ngày học");
+      continue;
+    }
+    const key = `${classId}|${date}`;
+    if (newKeys.has(key)) {
+      fail(`Lớp ${cls.student_name} ngày ${vnDate(date)} bị lặp trong file`);
+      continue;
+    }
+    newKeys.add(key);
+    if (getAttendance(classId, date)) {
+      fail(`${cls.student_name} đã có điểm danh ngày ${vnDate(date)} — sửa ở dòng có ID buổi`);
+      continue;
+    }
+    const twin = findTwinCheckin(classId, date);
+    if (twin) {
+      fail(`${cls.student_name} ngày ${vnDate(date)} đã được điểm danh ở một lớp khác cùng giờ${twin.teacher_name ? ` (${twin.teacher_name})` : ""}`);
+      continue;
+    }
+    const status = r.status.trim() ? parseSheetStatus(r.status) : "completed";
+    if (!status) {
+      fail(`Trạng thái “${r.status}” không có — chọn Đã dạy, GV vắng, HS vắng hoặc Dời lịch`);
+      continue;
+    }
+    let counts = 0;
+    if (status === "student_absent") {
+      if (yes(r.counts)) counts = 1;
+      else if (!no(r.counts)) {
+        fail("HS vắng: ghi “Có” (tính buổi) hoặc “Không” ở cột “HS vắng: tính buổi?”");
+        continue;
+      }
+    }
+    if (makeupDate === null || makeupTime === null) {
+      fail(makeupDate === null ? `Ngày học bù “${r.makeupDate}” không đúng dạng dd/mm/yyyy` : `Giờ học bù “${r.makeupTime}” không đúng (VD 19:00)`);
+      continue;
+    }
+    const trial = yes(r.trial) ? 1 : 0;
+    changes.push({
+      row: r.row,
+      id: null,
+      name: cls.student_name,
+      items: [
+        `Thêm buổi ${vnDate(date)} · ${label(status)}${status === "student_absent" ? (counts ? " (tính buổi)" : " (không tính)") : ""}${trial ? " · học thử" : ""} · GV ${cls.teacher_name ?? ""}`,
+      ],
+    });
+    if (!commit) continue;
+    const keepMakeup = hasRescheduleInfo(status);
+    const info = db
+      .prepare(
+        `INSERT INTO attendance (class_id, teacher_id, session_date, status, lesson_content, is_trial, note, rescheduled_to_date, rescheduled_to_time,
+           counts_as_used, late_checkin, rating_token, student_comment, homework)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+      )
+      .run(
+        classId,
+        cls.teacher_id,
+        date,
+        status,
+        r.content.trim() || null,
+        trial,
+        r.note.trim() || null,
+        keepMakeup ? makeupDate || null : null,
+        keepMakeup ? makeupTime || null : null,
+        counts,
+        crypto.randomBytes(9).toString("base64url"),
+        r.comment.trim().slice(0, 5000) || null,
+        r.homework.trim().slice(0, 5000) || null
+      );
+    const newId = Number(info.lastInsertRowid);
+    if (trial && cls.trial_pending) db.prepare("UPDATE classes SET trial_pending = 0 WHERE id = ?").run(classId);
+    db.prepare("UPDATE classes SET start_date = ? WHERE id = ? AND start_date IS NOT NULL AND start_date > ?").run(date, classId, date);
+    awardTrialBonus(newId);
+    autoStage(classId, { realSessionDone: status === "completed" && !trial });
+    logAudit(session, "diem_danh", `Thêm điểm danh bằng Excel: ${cls.student_name} ngày ${vnDate(date)} — ${label(status)}`);
+    applied++;
+  }
+
+  if (commit && applied) {
+    revalidatePath("/admin/attendance");
+    revalidatePath("/admin/classes");
+    revalidatePath("/admin/payroll");
+    revalidatePath("/admin");
+    revalidatePath("/teacher", "layout");
+  }
+  return { dryRun: !commit, rows: rows.length, applied, errors, changes };
 }
