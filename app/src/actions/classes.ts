@@ -1855,11 +1855,23 @@ export async function restoreCustomerAction(ids: number[]): Promise<{ error?: st
 }
 
 /** Bỏ khách khỏi lịch dạy (Tạm OFF): giữ nguyên mọi thứ, chọn lại Đang học là vào lịch. */
+/**
+ * Giáo viên bấm "Bỏ khỏi lịch": khách chuyển "Không học" và trả về trung tâm
+ * (bỏ giáo viên khỏi lớp) — hết nằm trong lịch / danh sách của giáo viên. Lịch
+ * sử điểm danh và tiền công đã dạy vẫn giữ (ghi theo từng buổi). Học lại thì
+ * quản lý đổi trạng thái và giao lại giáo viên ở trang lớp.
+ */
 export async function teacherPauseCustomerAction(ids: number[]): Promise<{ error?: string }> {
   const { session, rows } = await assertOwnClasses(ids);
-  const up = db.prepare("UPDATE classes SET stage = 'paused', status = 'paused' WHERE id = ?");
-  for (const r of rows) up.run(r.id);
-  logAudit(session, "lop_hoc", `Bỏ khách ${rows[0].student_name} (${rows[0].subject}) khỏi lịch — Tạm OFF`);
+  const up = db.prepare("UPDATE classes SET stage = 'not_studying', status = 'ended', teacher_id = NULL WHERE id = ?");
+  db.transaction(() => {
+    for (const r of rows) up.run(r.id);
+  })();
+  logAudit(
+    session,
+    "lop_hoc",
+    `GV ${session.name} bỏ khách ${rows[0].student_name} (${rows[0].subject}) khỏi lịch — chuyển "Không học", trả lớp về trung tâm`
+  );
   revalidateClassViews(rows[0].id);
   revalidatePath("/teacher/cap-nhat");
   return {};

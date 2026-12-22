@@ -9,14 +9,18 @@ const btn = "rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacit
 
 /**
  * Việc giáo viên tự làm với một khách: xem / sửa điểm danh và bỏ khỏi lịch
- * (Tạm OFF, giữ lịch sử). Gộp lớp và xoá khách do quản lý làm trong hồ sơ lớp.
+ * (chuyển "Không học", trả lớp về trung tâm, giữ lịch sử). Gộp lớp và xoá khách do quản lý làm trong hồ sơ lớp.
  */
 export function CustomerActions({ ids, mainId, name, paused }: { ids: number[]; mainId: number; name: string; paused: boolean }) {
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const pause = () => {
-    if (!confirm(`Bỏ ${name} khỏi lịch dạy (Tạm OFF)? Khách ẩn khỏi lịch dạy, lịch sử vẫn giữ; khách học lại thì mở mục “Khách đã bỏ khỏi lịch” cuối trang, chọn Đang học.`))
+    if (
+      !confirm(
+        `Bỏ ${name} khỏi lịch dạy?\n\nLớp chuyển sang trạng thái “Không học” và trả về trung tâm — không còn trong lịch và danh sách của bạn. Các buổi bạn đã dạy và tiền công vẫn giữ nguyên.\n\nKhách học lại thì nhắn quản lý mở lại lớp.`
+      )
+    )
       return;
     startTransition(async () => {
       try {
