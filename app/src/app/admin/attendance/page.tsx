@@ -1,7 +1,17 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/guard";
-import { MANAGE_ROLES, isPaidSession } from "@/lib/types";
-import { getClass, getLateCheckinQuota, listAttendance, listTeachers, sessionNumberMap, sessionPoolClassIds } from "@/lib/queries";
+import { CLASS_STATUS_LABELS, MANAGE_ROLES, formatClassSchedule, isPaidSession } from "@/lib/types";
+import {
+  courseByClass,
+  getClass,
+  getLateCheckinQuota,
+  listAttendance,
+  listClasses,
+  listTeachers,
+  nextSessionNumbers,
+  sessionNumberMap,
+  sessionPoolClassIds,
+} from "@/lib/queries";
 import { lateVerdictsFor } from "@/lib/late-rules";
 import { todayISO, addDays, toISODate, now, nameGivenFirst, sortByGivenName } from "@/lib/format";
 import {
@@ -24,11 +34,12 @@ import {
 } from "@/components/ui";
 import AttendanceRow from "./attendance-row";
 import AttendanceExcelPanel from "./attendance-excel-panel";
+import MakeupAttendanceForm from "@/app/teacher/attendance/makeup-attendance-form";
 
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ teacherId?: string; from?: string; to?: string; status?: string; classId?: string }>;
+  searchParams: Promise<{ teacherId?: string; from?: string; to?: string; status?: string; classId?: string; diemdanhho?: string }>;
 }) {
   // Trang lớp học: nhân viên đặt hẹn không vào, chỉ Quản lý trở lên.
   await requireRole(MANAGE_ROLES);
@@ -64,6 +75,24 @@ export default async function AttendancePage({
     : all;
 
   const sessionNumbers = sessionNumberMap([...new Set(all.map((a) => a.class_id))]);
+
+  // Lớp để điểm danh hộ: lớp đã có giáo viên, chưa xoá / chưa gộp / chưa ngừng.
+  const proxyPool = listClasses()
+    .filter((c) => c.teacher_id && !c.deleted_at && !c.merged_into && c.status !== "ended")
+    .sort((a, b) => a.student_name.localeCompare(b.student_name, "vi"));
+  const proxyNext = nextSessionNumbers(proxyPool);
+  const proxyCourses = courseByClass(proxyPool.map((c) => c.id));
+  const proxyClasses = proxyPool.map((c) => ({
+    id: c.id,
+    nextNumber: proxyNext.get(c.id),
+    messengerUrl: c.messenger_url ?? null,
+    course: proxyCourses.get(c.id),
+    studentName: c.student_name,
+    label:
+      `${c.student_name}${c.guardian_name?.trim() && c.guardian_name.trim() !== c.student_name.trim() ? ` (PH ${c.guardian_name.trim()})` : ""}` +
+      ` · ${c.subject} · ${formatClassSchedule(c)} · GV ${c.teacher_name ?? ""}` +
+      (c.status === "active" ? "" : ` (${CLASS_STATUS_LABELS[c.status]})`),
+  }));
   const lates = lateVerdictsFor(all, getLateCheckinQuota());
   const doneCount = all.filter((a) => a.status === "completed").length;
   const abnormal = all.length - doneCount;
@@ -75,6 +104,12 @@ export default async function AttendancePage({
         title="Lịch & điểm danh"
         subtitle="Đối chiếu ghi nhận của hệ thống với check-in trên nhóm Facebook. Trang này để kiểm tra, không dùng để duyệt công."
       />
+
+      {/* Quản trị điểm danh hộ: buổi ghi cho giáo viên đang dạy lớp. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <MakeupAttendanceForm mode="admin" classes={proxyClasses} preselect={sp.diemdanhho ? Number(sp.diemdanhho) : undefined} />
+        <span className="text-xs text-ink-500">Giáo viên quên hoặc không vào được app thì quản trị điểm danh hộ ở đây.</span>
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <MetricCard

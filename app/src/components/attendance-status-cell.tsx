@@ -22,7 +22,7 @@ export function AttendanceStatusCell({
 }: {
   row: Pick<
     AttendanceRow,
-    "status" | "is_trial" | "rescheduled_to_date" | "rescheduled_to_time" | "counts_as_used" | "teacher_edited_at"
+    "status" | "is_trial" | "rescheduled_to_date" | "rescheduled_to_time" | "counts_as_used" | "teacher_edited_at" | "proxy_by"
   >;
   /** Buổi thứ mấy của học viên, tính từ sessionNumberMap(). */
   sessionNumber?: number;
@@ -57,6 +57,12 @@ export function AttendanceStatusCell({
           ✎ GV sửa lại {dm(localFromSqlUtc(row.teacher_edited_at))}
         </span>
       )}
+
+      {row.proxy_by ? (
+        <span className="basis-full text-[11px] font-semibold text-navy-600" title="Quản trị điểm danh hộ giáo viên — xem chi tiết ở Nhật ký">
+          ✓ QT điểm danh hộ
+        </span>
+      ) : null}
 
       {late && (
         <span

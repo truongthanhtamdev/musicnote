@@ -635,6 +635,8 @@ export interface AttendanceRow {
   rating_token: string | null;
   /** Lần cuối giáo viên tự sửa buổi này sau ngày học (giờ UTC của SQLite). */
   teacher_edited_at?: string | null;
+  /** Quản trị / giáo vụ điểm danh hộ giáo viên (users.id người bấm lưu). */
+  proxy_by?: number | null;
   created_at: string;
 }
 

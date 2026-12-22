@@ -98,7 +98,10 @@ export async function markAttendanceAction(
   _prev: FormState,
   formData: FormData
 ): Promise<FormState> {
-  const session = await assertRole(["teacher"]);
+  // Giáo viên tự điểm danh; quản trị / giáo vụ điểm danh hộ — buổi vẫn ghi cho
+  // giáo viên đang dạy lớp (tính công cho giáo viên đó), đánh dấu ai bấm lưu.
+  const session = await assertRole(["teacher", ...MANAGE_ROLES]);
+  const proxy = session.role !== "teacher";
 
   const classId = Number(formData.get("class_id"));
   const sessionDate = String(formData.get("session_date") || "");
@@ -142,14 +145,27 @@ export async function markAttendanceAction(
 
   const owned = db
     .prepare(
-      "SELECT trial_pending, package_id, schedule_type, start_time, duration_minutes FROM classes WHERE id = ? AND teacher_id = ?"
+      `SELECT teacher_id, student_name, trial_pending, package_id, schedule_type, start_time, duration_minutes FROM classes
+        WHERE id = ? AND deleted_at IS NULL ${proxy ? "" : "AND teacher_id = ?"}`
     )
-    .get(classId, session.userId) as
-    | { trial_pending: number; package_id: number | null; schedule_type: string; start_time: string; duration_minutes: number }
+    .get(...(proxy ? [classId] : [classId, session.userId])) as
+    | {
+        teacher_id: number | null;
+        student_name: string;
+        trial_pending: number;
+        package_id: number | null;
+        schedule_type: string;
+        start_time: string;
+        duration_minutes: number;
+      }
     | undefined;
   if (!owned) {
-    return { error: "Bạn không phụ trách lớp này" };
+    return { error: proxy ? "Không tìm thấy lớp này" : "Bạn không phụ trách lớp này" };
   }
+  if (!owned.teacher_id) {
+    return { error: "Lớp chưa có giáo viên — giao lớp trước rồi mới điểm danh hộ" };
+  }
+  const teacherId = owned.teacher_id;
 
   const existing = getAttendance(classId, sessionDate);
   const nowStr = nowHHMM();
@@ -157,7 +173,8 @@ export async function markAttendanceAction(
   // Trong ngày học giáo viên sửa thoải mái (lib/format.ts). Qua ngày vẫn tự
   // sửa được tới khi chốt công tháng đó, nhưng buổi bị đánh dấu "GV sửa lại"
   // và ghi nhật ký để quản lý soát.
-  const lateEdit = !!existing && !teacherCanEditAttendance(existing.session_date, existing.created_at, owned);
+  // Quản trị sửa hộ thì không khoá theo chốt công và không tính là "GV sửa lại".
+  const lateEdit = !proxy && !!existing && !teacherCanEditAttendance(existing.session_date, existing.created_at, owned);
   if (existing && lateEdit) {
     const lock = teacherAttendanceLock(session.userId, existing.session_date);
     if (lock) return { error: lock };
@@ -242,14 +259,15 @@ export async function markAttendanceAction(
               .get(classId, sessionDate) as { start_time: string } | undefined
           )?.start_time ?? "")
         : owned.start_time;
+    // Quản trị điểm danh hộ thì không tính là giáo viên quên điểm danh.
     const lateCheckin =
-      sessionDate < todayISO() && !inNightGrace(sessionDate, slotTime, owned.duration_minutes) ? 1 : 0;
+      !proxy && sessionDate < todayISO() && !inNightGrace(sessionDate, slotTime, owned.duration_minutes) ? 1 : 0;
     db.prepare(
       `INSERT INTO attendance (class_id, teacher_id, session_date, status, check_in_time, check_out_time, fb_checkin_confirmed, lesson_content, is_trial, note, rescheduled_to_date, rescheduled_to_time, counts_as_used, late_checkin, rating_token)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       classId,
-      session.userId,
+      teacherId,
       sessionDate,
       status,
       nowStr,
@@ -295,6 +313,15 @@ export async function markAttendanceAction(
     .prepare("SELECT id FROM attendance WHERE class_id = ? AND session_date = ?")
     .get(classId, sessionDate) as { id: number } | undefined;
   if (saved) awardTrialBonus(saved.id);
+  if (saved && proxy) {
+    db.prepare("UPDATE attendance SET proxy_by = ? WHERE id = ?").run(session.userId, saved.id);
+    const teacherName = (db.prepare("SELECT name FROM users WHERE id = ?").get(teacherId) as { name: string } | undefined)?.name;
+    logAudit(
+      session,
+      "diem_danh",
+      `${existing ? "Sửa" : "Điểm danh"} hộ GV ${teacherName ?? `#${teacherId}`}: ${owned.student_name} ngày ${vnDate(sessionDate)} — ${ATTENDANCE_STATUS_LABELS[status]}`
+    );
+  }
   // Dạy sớm hơn "ngày bắt đầu" ghi trên lớp (VD tạo lớp chọn ngày học đầu là
   // thứ Năm mà thứ Ba đã học): lùi ngày bắt đầu về buổi này, để các tuần sau
   // lớp hiện đúng ở trang Hôm nay và không bị bỏ sót.

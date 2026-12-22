@@ -8,7 +8,7 @@ import {
   hasRescheduleInfo,
   type AttendanceStatus,
 } from "@/lib/types";
-import { todayISO } from "@/lib/format";
+import { foldVietnamese, todayISO } from "@/lib/format";
 import { Modal } from "@/components/modal";
 import { AbsentChoice } from "@/components/absent-choice";
 import { IconAlert, IconPlus } from "@/components/icons";
@@ -30,6 +30,8 @@ export default function MakeupAttendanceForm({
   classes,
   preselect,
   startOpen = false,
+  mode = "teacher",
+  initialClass,
 }: {
   classes: {
     id: number;
@@ -43,14 +45,21 @@ export default function MakeupAttendanceForm({
   preselect?: number;
   /** Mở sẵn form (chưa chọn lớp) — bấm "Điểm danh lớp ngoài lịch" ở trang Hôm nay. */
   startOpen?: boolean;
+  /** "admin": quản trị / giáo vụ điểm danh hộ giáo viên (buổi ghi cho giáo viên của lớp). */
+  mode?: "teacher" | "admin";
+  /** Chọn sẵn lớp này nhưng không tự mở form (nút trên trang chi tiết lớp). */
+  initialClass?: number;
 }) {
-  const pre = preselect ? classes.find((c) => c.id === preselect) : undefined;
+  const admin = mode === "admin";
+  // Danh sách lớp dài (trang quản trị: cả trung tâm) thì có ô gõ tên để lọc.
+  const [q, setQ] = useState("");
+  const pre = (preselect ?? initialClass) ? classes.find((c) => c.id === (preselect ?? initialClass)) : undefined;
   // Chọn lớp là ô "Buổi thứ mấy" tự điền số tiếp theo, giáo viên vẫn sửa được.
   const [sessionNumber, setSessionNumber] = useState(
     pre?.nextNumber !== undefined && pre.nextNumber > 0 ? String(pre.nextNumber) : ""
   );
   const [isTrial, setIsTrial] = useState(pre?.nextNumber === 0);
-  const [open, setOpen] = useState(!!pre || startOpen);
+  const [open, setOpen] = useState((!!preselect && !!pre) || startOpen);
   const [classId, setClassId] = useState(pre ? String(pre.id) : "");
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await markAttendanceAction(prev, fd);
@@ -71,16 +80,20 @@ export default function MakeupAttendanceForm({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={btn.secondary}>
+      <button type="button" onClick={() => setOpen(true)} className={admin ? btn.primary : btn.secondary}>
         <IconPlus className="w-4 h-4" />
-        Điểm danh buổi học bù
+        {admin ? "Điểm danh hộ giáo viên" : "Điểm danh buổi học bù"}
       </button>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Điểm danh buổi học bù / dời lịch"
-        subtitle="Dùng khi buổi học dời sang ngày khác, khi điểm danh lớp linh động, hoặc khi bổ sung cho lớp đã tạm dừng. Buổi này vẫn tính vào gói học của học viên."
+        title={admin ? "Điểm danh hộ giáo viên" : "Điểm danh buổi học bù / dời lịch"}
+        subtitle={
+          admin
+            ? "Buổi được ghi cho giáo viên đang dạy lớp (tính công cho giáo viên đó, không tính là điểm danh bù) và đánh dấu “QT điểm danh hộ”. Ngày đã có điểm danh thì lưu lại là sửa buổi đó."
+            : "Dùng khi buổi học dời sang ngày khác, khi điểm danh lớp linh động, hoặc khi bổ sung cho lớp đã tạm dừng. Buổi này vẫn tính vào gói học của học viên."
+        }
       >
         <form action={formAction} className="space-y-4">
           <div className="grid grid-cols-1 [&>*]:min-w-0 sm:grid-cols-2 gap-4">
@@ -88,6 +101,16 @@ export default function MakeupAttendanceForm({
               <label className={label} htmlFor="m-class">
                 Lớp học
               </label>
+              {classes.length > 12 && (
+                <input
+                  type="search"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Gõ tên học viên, phụ huynh hoặc giáo viên…"
+                  aria-label="Tìm lớp"
+                  className={`${field} mb-2`}
+                />
+              )}
               <select
                 id="m-class"
                 name="class_id"
@@ -103,11 +126,13 @@ export default function MakeupAttendanceForm({
                 }}
               >
                 <option value="">-- Chọn lớp --</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
+                {classes
+                  .filter((c) => !q.trim() || String(c.id) === classId || foldVietnamese(c.label).includes(foldVietnamese(q.trim())))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
               </select>
             </div>
             <div>
@@ -241,7 +266,7 @@ export default function MakeupAttendanceForm({
             disabled={pending}
             className={`${btn.primary} w-full py-3 text-base`}
           >
-            {pending ? "Đang lưu..." : "Lưu điểm danh bù"}
+            {pending ? "Đang lưu..." : admin ? "Lưu điểm danh hộ" : "Lưu điểm danh bù"}
           </button>
         </form>
       </Modal>

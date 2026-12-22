@@ -21,6 +21,8 @@ import {
   getLateCheckinQuota,
   getTuitionStatusForClasses,
   listStaff,
+  nextSessionNumbers,
+  courseByClass,
 } from "@/lib/queries";
 import { LANGUAGE_LABELS, SOURCE_LABELS, childName, facebookGroupName, parentKeys, formatClassSchedule, getSuggestedPackagePrice, parentName } from "@/lib/types";
 import { db } from "@/lib/db";
@@ -49,6 +51,7 @@ import { customerClassIds } from "@/lib/bonus";
 import { wheelBonusForPhone } from "@/lib/wheel-state";
 import { contactEmailOf } from "@/lib/mail";
 import CoordinatorWidget from "./coordinator-widget";
+import MakeupAttendanceForm from "@/app/teacher/attendance/makeup-attendance-form";
 import { customerBonusStatus } from "@/lib/bonus";
 import StudentLinkWidget from "./student-link-widget";
 import { JoinClassLink } from "@/components/join-class-link";
@@ -118,6 +121,20 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
     .all(...payIds) as PaymentHistoryRow[];
   const suggestedPrice = progress ? getSuggestedPackagePrice(cls.subject, progress.registered) : null;
   const weeklySlots = listPackageSlots(cls);
+  // Điểm danh hộ giáo viên ngay trên trang lớp: các buổi trong tuần còn học và đã có giáo viên.
+  const proxyPool = (weeklySlots.some((x) => x.id === cls.id) ? weeklySlots : [cls, ...weeklySlots]).filter(
+    (x) => x.teacher_id && x.status !== "ended" && !x.deleted_at && !x.merged_into
+  );
+  const proxyNext = nextSessionNumbers(proxyPool);
+  const proxyCourses = courseByClass(proxyPool.map((x) => x.id));
+  const proxySlots = proxyPool.map((x) => ({
+    id: x.id,
+    nextNumber: proxyNext.get(x.id),
+    messengerUrl: x.messenger_url ?? null,
+    course: proxyCourses.get(x.id),
+    studentName: x.student_name,
+    label: `${x.student_name} · ${x.subject} · ${formatClassSchedule(x)} · GV ${getUserById(x.teacher_id!)?.name ?? ""}`,
+  }));
   // Lớp có gói để dùng chung: buổi khác của cùng học viên, hoặc lớp của bé
   // khác cùng phụ huynh (VD gói Piano 20 buổi chia cho 2 bé). Mỗi gói một dòng.
   const myParent = new Set(parentKeys(cls));
@@ -374,6 +391,15 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
           title="Lịch sử điểm danh"
           count={history.length}
           icon={<IconCalendarCheck className="w-4.5 h-4.5 text-navy-600" />}
+          action={
+            canManage && proxySlots.length > 0 ? (
+              <MakeupAttendanceForm
+                mode="admin"
+                classes={proxySlots}
+                initialClass={proxySlots.some((x) => x.id === cls.id) ? cls.id : proxySlots[0].id}
+              />
+            ) : undefined
+          }
         />
         {history.length === 0 ? (
           <EmptyState

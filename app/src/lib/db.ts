@@ -605,6 +605,8 @@ function migrate() {
   ensureColumn("attendance", "next_goal", "TEXT");
   // Giáo viên sửa lại điểm danh sau ngày học — quản lý thấy dấu "GV sửa lại".
   ensureColumn("attendance", "teacher_edited_at", "TEXT");
+  // Quản trị điểm danh hộ giáo viên: ai bấm lưu (users.id). Buổi vẫn ghi cho giáo viên của lớp.
+  ensureColumn("attendance", "proxy_by", "INTEGER");
   // Gộp lớp: mã HV của thẻ bị gộp vào (nhập lại file Excel vẫn khớp đúng khách),
   // và buổi trùng thứ + giờ bị ngừng khi gộp (nhập lại file không bật lại).
   ensureColumn("classes", "alias_codes", "TEXT");
