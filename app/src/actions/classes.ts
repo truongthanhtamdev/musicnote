@@ -19,6 +19,8 @@ import {
   isTeacherAvailable,
   listSiblingClasses,
   listPackageSlots,
+  carryLooseUsed,
+  looseUsedCounts,
 } from "@/lib/queries";
 import {
   classStage,
@@ -871,10 +873,13 @@ export async function setPackageAction(classId: number, totalSessions: number | 
   if (!totalSessions) {
     db.prepare("UPDATE classes SET package_id = NULL WHERE id = ?").run(classId);
   } else {
+    const cls = getClass(classId);
+    const carried = cls && !cls.package_id ? looseUsedCounts([cls]).get(classId) : undefined;
     const info = db
       .prepare("INSERT INTO packages (total_sessions, started_at) VALUES (?, ?)")
       .run(totalSessions, todayISO());
     db.prepare("UPDATE classes SET package_id = ? WHERE id = ?").run(info.lastInsertRowid, classId);
+    carryLooseUsed(Number(info.lastInsertRowid), carried);
   }
   revalidatePath("/admin/classes");
   revalidatePath(`/admin/classes/${classId}`);
@@ -1584,6 +1589,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
     // Gói: lớp chưa có gói mà giáo viên ghi số tiết thì tạo gói chung cho mọi buổi.
     let packageId = main.package_id ?? rows.find((r) => r.package_id)?.package_id ?? null;
     if (!packageId && total) {
+      const carried = looseUsedCounts([main]).get(main.id);
       packageId = Number(
         db
           .prepare("INSERT INTO packages (total_sessions, course_count, started_at) VALUES (?, ?, ?)")
@@ -1591,6 +1597,7 @@ export async function teacherSaveClassInfoAction(_prev: FormState, formData: For
       );
       const setPkg = db.prepare("UPDATE classes SET package_id = ? WHERE id = ?");
       for (const r of rows) setPkg.run(packageId, r.id);
+      carryLooseUsed(packageId, carried);
       changes.push(`tạo gói ${total} tiết`);
     }
     if (packageId) {

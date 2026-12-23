@@ -22,6 +22,7 @@ import {
   getTuitionStatusForClasses,
   listStaff,
   nextSessionNumbers,
+  looseUsedCounts,
   courseByClass,
 } from "@/lib/queries";
 import { LANGUAGE_LABELS, SOURCE_LABELS, childName, facebookGroupName, parentKeys, formatClassSchedule, getSuggestedPackagePrice, parentName } from "@/lib/types";
@@ -345,6 +346,7 @@ export default async function ClassDetailPage({ params }: { params: Promise<{ id
             tuition={tuition}
             canRecordPayment={isAdmin}
             wheelBonus={wheelBonusForPhone(cls.student_phone)}
+            looseUsed={progress ? 0 : (looseUsedCounts([cls]).get(cls.id) ?? 0)}
             rateSlot={
               canManage ? (
                 <TeacherRatePicker

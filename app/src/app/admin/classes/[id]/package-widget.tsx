@@ -25,6 +25,7 @@ export default function PackageWidget({
   tuition,
   canRecordPayment,
   wheelBonus = null,
+  looseUsed = 0,
   rateSlot = null,
 }: {
   classId: number;
@@ -35,6 +36,8 @@ export default function PackageWidget({
   canRecordPayment: boolean;
   /** Số buổi tặng khách quay trúng ở vòng quay may mắn (tìm theo số điện thoại). */
   wheelBonus?: number | null;
+  /** Chưa có gói: số buổi chính thức khách đã học — điền sẵn ô "Đã học đến hiện tại". */
+  looseUsed?: number;
   /** Ô chọn mức lương giáo viên cho lớp (chỉ Quản lý trở lên). */
   rateSlot?: React.ReactNode;
 }) {
@@ -47,7 +50,7 @@ export default function PackageWidget({
   // Chưa có gói mà khách từng quay trúng vòng quay: điền sẵn số buổi tặng đã hứa.
   const [bonus, setBonus] = useState(progress ? String(progress.bonus) : String(wheelBonus ?? 0));
   const [courseCount, setCourseCount] = useState(progress ? String(progress.courseCount) : "1");
-  const [used, setUsed] = useState(progress ? String(progress.used) : "0");
+  const [used, setUsed] = useState(progress ? String(progress.used) : String(looseUsed));
 
   // Lưu xong thì đồng bộ lại các ô theo số liệu mới từ server và xoá ô học
   // phí, tránh bấm lưu lần nữa là ghi trùng một khoản thu. Chỉnh state ngay

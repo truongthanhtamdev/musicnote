@@ -2,6 +2,7 @@ import {
   annotateSchedule,
   getPackageProgress,
   listClasses,
+  looseUsedCounts,
   type ClassWithSchedule,
   type PackageProgress,
 } from "@/lib/queries";
@@ -29,6 +30,8 @@ export interface PackageRow {
   cls: ClassWithSchedule;
   /** null khi lớp chưa đăng ký gói học nào. */
   progress: PackageProgress | null;
+  /** Lớp chưa có gói: số buổi chính thức đã học (vẫn đếm khi chưa đăng ký gói). */
+  looseUsed: number | null;
   /** Mọi buổi trong tuần của khách (dùng chung gói) — gộp lại thành một dòng. */
   slots: ClassWithSchedule[];
 }
@@ -40,14 +43,16 @@ export function listPackageRows(): PackageRow[] {
   const rows: PackageRow[] = [];
   const byPackage = new Map<string, PackageRow>();
   // Buổi trùng thứ + giờ đã ngừng khi gộp lớp (merged_into) không hiện thành dòng riêng.
-  for (const cls of annotateSchedule(listClasses().filter((c) => !c.merged_into))) {
+  const classes = annotateSchedule(listClasses().filter((c) => !c.merged_into));
+  const loose = looseUsedCounts(classes);
+  for (const cls of classes) {
     const key = cls.package_id ? `${cls.package_id}|${cls.stage}` : null;
     const existing = key ? byPackage.get(key) : undefined;
     if (existing) {
       existing.slots.push(cls);
       continue;
     }
-    const row: PackageRow = { cls, progress: getPackageProgress(cls), slots: [cls] };
+    const row: PackageRow = { cls, progress: getPackageProgress(cls), looseUsed: loose.get(cls.id) ?? null, slots: [cls] };
     if (key) byPackage.set(key, row);
     rows.push(row);
   }

@@ -865,37 +865,69 @@ function sessionPools(classIds: number[]): {
 }
 
 /**
+ * Số buổi đã học (không tính buổi thử) của các lớp CHƯA có gói: mốc giáo viên
+ * điền lần trước + số buổi đã dạy sau đó; chưa từng điền thì đếm hết. Các buổi
+ * trong tuần của cùng khách đếm chung một bộ. Lớp có gói không có trong kết quả.
+ */
+export function looseUsedCounts(classes: Pick<ClassRow, "id" | "package_id">[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const loose = classes.filter((c) => !c.package_id);
+  if (!loose.length) return out;
+  const pools = sessionPools(loose.map((c) => c.id));
+  const byKey = new Map<string, number>();
+  for (const c of loose) {
+    const key = pools.classPool.get(c.id);
+    if (!key) continue;
+    if (!byKey.has(key)) {
+      const ids = [...pools.classPool].filter(([, k]) => k === key).map(([id]) => id);
+      const base = pools.baseline.get(key);
+      const { n } = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM attendance
+            WHERE class_id IN (${ids.map(() => "?").join(",")}) AND is_trial = 0
+              AND (status = 'completed' OR counts_as_used = 1)
+              ${base ? "AND created_at > ?" : ""}`
+        )
+        .get(...ids, ...(base ? [base.at] : [])) as { n: number };
+      byKey.set(key, (base?.value ?? 0) + n);
+    }
+    out.set(c.id, byKey.get(key)!);
+  }
+  return out;
+}
+
+/**
+ * Lớp chưa có gói vừa được gắn gói mới: gói đếm từ ngày tạo, nên ghi mốc bằng
+ * số buổi khách đã học trước đó để không bị đếm lại từ 0. `carried` lấy bằng
+ * looseUsedCounts TRƯỚC khi gắn gói. Gói đã có mốc thì giữ nguyên.
+ */
+export function carryLooseUsed(packageId: number, carried: number | undefined) {
+  if (!carried) return;
+  db.prepare(
+    "UPDATE packages SET used_override = ?, used_override_set_at = datetime('now') WHERE id = ? AND used_override IS NULL"
+  ).run(carried, packageId);
+}
+
+/**
  * Số gợi ý cho ô "Buổi thứ mấy" của buổi sắp điểm danh, theo từng lớp.
  *
  * - Lớp đang chờ học thử: 0.
  * - Lớp theo gói: số buổi gói đã dùng + 1.
- * - Lớp không theo gói: mốc giáo viên điền lần trước + số buổi đã dạy sau đó
- *   + 1; chưa từng điền thì đếm số buổi đã dạy + 1.
+ * - Lớp không theo gói: số buổi đã học (looseUsedCounts) + 1.
  */
 export function nextSessionNumbers(classes: ClassRow[]): Map<number, number> {
   const out = new Map<number, number>();
   const progressByPackage = getPackageProgressForClasses(classes);
-  const loose = classes.filter((c) => !c.trial_pending && !c.package_id);
-  const pools = loose.length ? sessionPools(loose.map((c) => c.id)) : null;
+  const looseUsed = looseUsedCounts(classes.filter((c) => !c.trial_pending));
   for (const c of classes) {
     if (c.trial_pending) {
       out.set(c.id, 0);
     } else if (c.package_id) {
       const used = progressByPackage.get(c.package_id)?.used;
       if (used !== undefined) out.set(c.id, used + 1);
-    } else if (pools) {
-      const key = pools.classPool.get(c.id)!;
-      const ids = [...pools.classPool].filter(([, k]) => k === key).map(([id]) => id);
-      const base = pools.baseline.get(key);
-      const ph = ids.map(() => "?").join(",");
-      const { n } = db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM attendance
-            WHERE class_id IN (${ph}) AND is_trial = 0 AND (status = 'completed' OR counts_as_used = 1)
-              ${base ? "AND created_at > ?" : ""}`
-        )
-        .get(...ids, ...(base ? [base.at] : [])) as { n: number };
-      out.set(c.id, (base?.value ?? 0) + n + 1);
+    } else {
+      const used = looseUsed.get(c.id);
+      if (used !== undefined) out.set(c.id, used + 1);
     }
   }
   return out;

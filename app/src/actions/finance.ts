@@ -9,7 +9,7 @@ import { awardConversionBonus } from "@/lib/bonus";
 import { accountTargetForClass, createStudentAccount } from "@/lib/student-accounts";
 import { formatVND } from "@/lib/format";
 import { canAccessPayment, saveBillPhoto } from "@/lib/bills";
-import { getClass, listSiblingClasses } from "@/lib/queries";
+import { carryLooseUsed, getClass, listSiblingClasses, looseUsedCounts } from "@/lib/queries";
 import { todayISO } from "@/lib/format";
 import type { FormState } from "./teachers";
 import { autoStage } from "@/lib/class-stage";
@@ -359,6 +359,8 @@ function applyPackageOnPayment(classId: number, sessions: number, bonus: number,
   const siblings = listSiblingClasses(cls).filter((s) => s.subject === cls.subject && s.status !== "ended");
   let packageId = cls.package_id ?? siblings.find((s) => s.package_id)?.package_id ?? null;
   let action: string;
+  // Khách học trước khi có gói: mang số buổi đã học sang gói mới.
+  const carried = packageId ? undefined : looseUsedCounts([cls]).get(classId);
   if (!packageId) {
     packageId = Number(
       db
@@ -388,6 +390,7 @@ function applyPackageOnPayment(classId: number, sessions: number, bonus: number,
   const link = db.prepare("UPDATE classes SET package_id = ? WHERE id = ? AND package_id IS NULL");
   link.run(packageId, classId);
   for (const s of siblings) link.run(packageId, s.id);
+  carryLooseUsed(packageId, carried);
 
   const toStudying = db.prepare(
     "UPDATE classes SET stage = 'studying', status = 'active' WHERE id = ? AND stage IN ('trial', 'trial_awaiting_fee')"

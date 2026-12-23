@@ -289,7 +289,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100">
-              {rows.map(({ cls, progress, slots }) => {
+              {rows.map(({ cls, progress, looseUsed, slots }) => {
                 const tone = progress ? packageTone(progress.remaining) : "navy";
                 // Học quá số tiết của gói (chưa gia hạn) — cần thu thêm học phí.
                 const over = progress ? Math.max(0, progress.used - progress.total) : 0;
@@ -357,7 +357,13 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                       {progress ? `${progress.total} tiết` : <span className="text-ink-400">–</span>}
                     </td>
                     <td className="px-3 py-3 text-right tabular text-ink-900 font-medium">
-                      {progress ? progress.used : "–"}
+                      {progress ? (
+                        progress.used
+                      ) : looseUsed ? (
+                        <span title="Chưa đăng ký gói — số buổi chính thức đã điểm danh">{looseUsed}</span>
+                      ) : (
+                        "–"
+                      )}
                     </td>
                     <td
                       className={`px-3 py-3 text-right tabular font-semibold ${

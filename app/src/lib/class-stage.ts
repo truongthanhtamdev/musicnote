@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { todayISO } from "./format";
-import { getClass, getPackageProgressBatch, listSiblingClasses } from "./queries";
+import { getClass, getPackageProgressBatch, listSiblingClasses, looseUsedCounts } from "./queries";
 import { classStage } from "./types";
 import { awardConversionForClass, CONVERTED_STAGES, customerClassIds } from "./bonus";
 
@@ -54,6 +54,19 @@ export function applyStage(classId: number, stage: string, pausedUntil?: string 
   }
 }
 
+/** Tổng tiền đã thu của khách (mọi buổi trong tuần), từ ngày `from` nếu có. */
+function paidSince(classId: number, from?: string): number {
+  const ids = [...new Set([classId, ...customerClassIds(classId)])];
+  return (
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(amount), 0) AS s FROM payments
+          WHERE class_id IN (${ids.map(() => "?").join(",")}) ${from ? "AND paid_at >= ?" : ""}`
+      )
+      .get(...ids, ...(from ? [from] : [])) as { s: number }
+  ).s;
+}
+
 /**
  * Tự đổi trạng thái theo tình hình thật của lớp:
  *  - Lớp đang Học thử mà vừa điểm danh một buổi học chính thức (không phải
@@ -61,6 +74,10 @@ export function applyStage(classId: number, stage: string, pausedUntil?: string 
  *  - Lớp đang học mà số tiết đã học vượt gói → "Đang học, chưa đóng HP" nếu
  *    chưa thu đồng nào cho gói này, đã thu một phần thì "Đang học, chưa hoàn
  *    thành HP" (khách học trước, cần thu thêm tiền).
+ *  - Lớp chưa đăng ký gói, chưa thu đồng nào mà đã học buổi chính thức (học
+ *    thử xong học tiếp) → "Đang học, chưa đóng HP".
+ *  - Lớp đang "chưa đóng HP" mà nay đã có gói còn buổi và đã thu tiền gói đó
+ *    → về "Đang học".
  * Trả về trạng thái mới nếu có đổi.
  */
 export function autoStage(classId: number, opts: { realSessionDone?: boolean } = {}): string | null {
@@ -73,17 +90,19 @@ export function autoStage(classId: number, opts: { realSessionDone?: boolean } =
     if (p && p.total > 0 && p.used > p.total) {
       // Học vượt gói: chưa thu đồng nào cho gói này → "chưa đóng HP"; đã thu
       // một phần → "chưa hoàn thành HP".
-      const ids = [...new Set([classId, ...customerClassIds(classId)])];
-      const paid = (
-        db
-          .prepare(
-            `SELECT COALESCE(SUM(amount), 0) AS s FROM payments
-              WHERE class_id IN (${ids.map(() => "?").join(",")}) AND paid_at >= ?`
-          )
-          .get(...ids, p.startedAt) as { s: number }
-      ).s;
+      const paid = paidSince(classId, p.startedAt);
       stage = paid > 0 ? "studying_partial" : "studying_unpaid";
+    } else if (p && stage === "studying_unpaid" && paidSince(classId, p.startedAt) > 0) {
+      stage = "studying";
     }
+  } else if (
+    stage === "studying" &&
+    !cls.package_id &&
+    !cls.paid_marked_at &&
+    (looseUsedCounts([cls]).get(classId) ?? 0) > 0 &&
+    paidSince(classId) === 0
+  ) {
+    stage = "studying_unpaid";
   }
   if (stage === cls.stage) return null;
   applyStage(classId, stage);

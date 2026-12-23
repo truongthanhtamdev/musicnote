@@ -1,4 +1,4 @@
-import { getPackageProgressForClasses } from "./queries";
+import { getPackageProgressForClasses, looseUsedCounts } from "./queries";
 import { freshScheduleFix, localFromSqlUtc } from "./format";
 import { classStage, customerGroupKey, DAY_ORDER, type ClassRow } from "./types";
 
@@ -35,6 +35,8 @@ export { customerGroupKey };
 
 export function buildCustomerInfo<T extends ClassRow>(classes: T[]): (CustomerInfo & { classes: T[] })[] {
   const progress = getPackageProgressForClasses(classes);
+  // Khách chưa đăng ký gói: vẫn hiện số buổi chính thức đã học.
+  const loose = looseUsedCounts(classes);
   const groups = new Map<string, T[]>();
   for (const c of classes) {
     const key = customerGroupKey(c);
@@ -65,7 +67,7 @@ export function buildCustomerInfo<T extends ClassRow>(classes: T[]): (CustomerIn
       courseCount: p?.courseCount ?? null,
       total: p?.registered ?? null,
       bonus: p?.bonus ?? 0,
-      used: p?.used ?? null,
+      used: p?.used ?? loose.get(main.id) ?? null,
       stage: main.stage,
       pausedUntil: main.paused_until,
       link: list.find((c) => c.messenger_url)?.messenger_url ?? null,

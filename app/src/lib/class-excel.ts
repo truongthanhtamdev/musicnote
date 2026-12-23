@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { db } from "./db";
-import { getPackageProgressForClasses, listClassesForTeacher } from "./queries";
+import { getPackageProgressForClasses, listClassesForTeacher, looseUsedCounts } from "./queries";
 import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, DURATION_OPTIONS, classStage, customerGroupKey, type ClassRow } from "./types";
 import { todayISO } from "./format";
 import { parseDay, parseTimes } from "./center-sheet";
@@ -150,6 +150,8 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
     const classes = listClassesForTeacher(t.id).filter((c) => c.status !== "ended" && !c.deleted_at && !c.merged_into);
     const groups = sortGroups(groupCustomers(classes));
     const progress = getPackageProgressForClasses(classes);
+    // Khách chưa đăng ký gói vẫn ghi số buổi đã học, nhập lại file thì giữ đúng số này.
+    const loose = looseUsedCounts(classes);
     const ws = wb.addWorksheet(sheetName(t.name, used), { views: [{ state: "frozen", xSplit: 4, ySplit: HEADER_ROW }] });
     ws.addRow([`LỚP CỦA GIÁO VIÊN: ${t.name} — ${groups.length} học viên · xuất ngày ${todayISO()}`]).font = {
       bold: true,
@@ -188,7 +190,7 @@ export async function teacherClassesXlsx(teacherIds: number[]): Promise<Buffer> 
         c.duration_minutes || 60,
         list.find((x) => x.messenger_url)?.messenger_url ?? "",
         p?.registered ?? "",
-        p?.used ?? "",
+        p?.used ?? loose.get(c.id) ?? "",
         p?.bonus ?? "",
         p?.courseCount ?? "",
         "",
