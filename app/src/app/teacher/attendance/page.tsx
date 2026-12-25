@@ -60,15 +60,18 @@ export default async function TeacherAttendanceHistoryPage({
   const allMine = listClassesForTeacher(session!.userId);
   const nextNumbers = nextSessionNumbers(allMine);
   const courses = courseByClass(allMine.map((c) => c.id));
+  const raw = new Map(allMine.map((c) => [c.id, c]));
   const myClasses = allMine.map(teacherSees).map((c) => ({
     id: c.id,
     nextNumber: nextNumbers.get(c.id),
     messengerUrl: c.messenger_url ?? null,
     course: courses.get(c.id),
     studentName: c.student_name,
-    label: `${c.student_name} · ${formatClassSchedule(c)}${
-      c.status === "active" ? "" : ` (${CLASS_STATUS_LABELS[c.status]})`
-    }`,
+    // Ghi kèm tên phụ huynh: giáo viên hay nhớ khách theo tên phụ huynh (VD "Ms Michelle").
+    label: `${c.student_name}${
+      c.guardian_name && c.guardian_name.trim() !== c.student_name.trim() ? ` (PH ${c.guardian_name})` : ""
+    } · ${formatClassSchedule(c)}${c.status === "active" ? "" : ` (${CLASS_STATUS_LABELS[c.status]})`}`,
+    search: [raw.get(c.id)?.student_name, raw.get(c.id)?.teacher_label, c.code, c.subject].filter(Boolean).join(" "),
   }));
   // The filtered rows already carry the student's name; only fall back to
   // a lookup when there's no attendance yet to read it from.

@@ -40,6 +40,8 @@ export default function MakeupAttendanceForm({
     messengerUrl?: string | null;
     studentName?: string;
     course?: number;
+    /** Chữ để ô tìm lớp khớp thêm (tên phụ huynh, tên giáo viên đặt, mã HV…). */
+    search?: string;
   }[];
   /** Mở sẵn form cho lớp này — bấm "Điểm danh buổi vừa học" từ trang Học viên. */
   preselect?: number;
@@ -61,6 +63,20 @@ export default function MakeupAttendanceForm({
   const [isTrial, setIsTrial] = useState(pre?.nextNumber === 0);
   const [open, setOpen] = useState((!!preselect && !!pre) || startOpen);
   const [classId, setClassId] = useState(pre ? String(pre.id) : "");
+  const pick = (value: string) => {
+    setClassId(value);
+    const next = classes.find((c) => String(c.id) === value)?.nextNumber;
+    // Lớp đang chờ buổi học thử: tick sẵn ô học thử.
+    setIsTrial(next === 0);
+    setSessionNumber(next !== undefined && next > 0 ? String(next) : "");
+  };
+  const shown = matchClasses(classes, q);
+  const search = (value: string) => {
+    setQ(value);
+    // Gõ ra đúng một lớp thì chọn luôn, khỏi bấm thêm ô chọn lớp.
+    const hits = matchClasses(classes, value);
+    if (value.trim() && hits.length === 1) pick(String(hits[0].id));
+  };
   const [state, formAction, pending] = useActionState(async (prev: FormState, fd: FormData) => {
     const res = await markAttendanceAction(prev, fd);
     const cls = classes.find((c) => String(c.id) === String(fd.get("class_id")));
@@ -105,7 +121,7 @@ export default function MakeupAttendanceForm({
                 <input
                   type="search"
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => search(e.target.value)}
                   placeholder="Gõ tên học viên, phụ huynh hoặc giáo viên…"
                   aria-label="Tìm lớp"
                   className={`${field} mb-2`}
@@ -115,25 +131,24 @@ export default function MakeupAttendanceForm({
                 id="m-class"
                 name="class_id"
                 required
-                defaultValue={pre ? String(pre.id) : ""}
+                value={classId}
                 className={field}
-                onChange={(e) => {
-                  setClassId(e.target.value);
-                  const next = classes.find((c) => String(c.id) === e.target.value)?.nextNumber;
-                  // Lớp đang chờ buổi học thử: tick sẵn ô học thử.
-                  setIsTrial(next === 0);
-                  setSessionNumber(next !== undefined && next > 0 ? String(next) : "");
-                }}
+                onChange={(e) => pick(e.target.value)}
               >
-                <option value="">-- Chọn lớp --</option>
-                {classes
-                  .filter((c) => !q.trim() || String(c.id) === classId || foldVietnamese(c.label).includes(foldVietnamese(q.trim())))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
+                <option value="">
+                  {q.trim() ? (shown.length ? `-- Chọn lớp (${shown.length} lớp khớp) --` : "-- Không thấy lớp nào, gõ lại tên --") : "-- Chọn lớp --"}
+                </option>
+                {[...shown, ...classes.filter((c) => String(c.id) === classId && !shown.includes(c))].map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
               </select>
+              {q.trim() && !shown.length && (
+                <p className="mt-1 text-xs text-coral-700">
+                  Không thấy lớp khớp “{q.trim()}”. Gõ tên bé hoặc tên phụ huynh (VD: chỉ gõ “Michelle”), hoặc xoá ô tìm để xem hết lớp.
+                </p>
+              )}
             </div>
             <div>
               <label className={label} htmlFor="m-date">
@@ -272,4 +287,21 @@ export default function MakeupAttendanceForm({
       </Modal>
     </>
   );
+}
+
+/**
+ * Lọc lớp theo chữ gõ: không phân biệt dấu / hoa thường, mỗi chữ gõ phải có
+ * trong tên lớp (tên bé, phụ huynh, tên GV đặt, mã HV). Không lớp nào chứa đủ
+ * mọi chữ (VD gõ thêm "Ms", "bé", sai một chữ) thì lấy các lớp khớp nhiều chữ nhất.
+ */
+function matchClasses<T extends { label: string; search?: string }>(classes: T[], q: string): T[] {
+  const words = foldVietnamese(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return classes;
+  const scored = classes.map((c) => {
+    const hay = foldVietnamese(`${c.label} ${c.search ?? ""}`);
+    const hits = words.filter((w) => hay.includes(w));
+    return { c, n: hits.length, long: hits.some((w) => w.length >= 3) };
+  });
+  const best = Math.max(...scored.map((x) => (x.long ? x.n : 0)));
+  return best > 0 ? scored.filter((x) => x.long && x.n === best).map((x) => x.c) : [];
 }

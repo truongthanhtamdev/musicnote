@@ -77,11 +77,13 @@ export default function StudentList({ students, today }: { students: Row[]; toda
     return m;
   }, [students]);
 
+  // Tìm theo từng chữ, không cần đúng thứ tự (VD "Michelle Ms" vẫn ra "Ms Michelle Đinh").
   const needle = foldVietnamese(q.trim().toLowerCase());
+  const needles = needle.split(/\s+/).filter(Boolean);
   const shown = students.filter((s) => {
-    if (needle) {
+    if (needles.length) {
       const hay = foldVietnamese(`${s.name} ${s.realName} ${s.guardian ?? ""} ${s.phone ?? ""} ${s.subject}`.toLowerCase());
-      return hay.includes(needle);
+      return needles.every((w) => hay.includes(w));
     }
     return s.tab === tab;
   });
