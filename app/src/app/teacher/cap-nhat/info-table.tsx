@@ -4,7 +4,8 @@ import { startTransition, useActionState, useState } from "react";
 import { teacherSaveClassInfoAction } from "@/actions/classes";
 import type { FormState } from "@/actions/teachers";
 import { CLASS_STAGES, DAY_LABELS, DAY_ORDER, TEACHER_STAGES, classStage } from "@/lib/types";
-import { CustomerActions, DeletedList } from "./customer-actions";
+import { foldVietnamese } from "@/lib/format";
+import { CustomerActions, DeletedList, type MergeTarget } from "./customer-actions";
 
 export interface InfoRow {
   mainId: number;
@@ -71,7 +72,16 @@ const dmhm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16
 type Slot = { key: string; id: number | null; day: number; time: string };
 
 
-function RowForm({ row }: { row: InfoRow }) {
+/** Hai thẻ cùng môn, cùng mã HV hoặc cùng tên khách → nhiều khả năng là một khách bị ghi thành hai lớp. */
+function sameCustomer(a: InfoRow, b: InfoRow): boolean {
+  if (a.subject !== b.subject) return false;
+  // Trùng mã HV, hoặc trùng tên (file cũ hay ghi mỗi buổi một mã khác nhau cho cùng một khách).
+  if (a.code && b.code && a.code.trim().toUpperCase() === b.code.trim().toUpperCase()) return true;
+  const name = (r: InfoRow) => foldVietnamese(`${r.customer}|${r.child ?? ""}`.toLowerCase().replace(/\s+/g, " ").trim());
+  return name(a) === name(b);
+}
+
+function RowForm({ row, others }: { row: InfoRow; others: MergeTarget[] }) {
   const [state, formAction, pending] = useActionState(teacherSaveClassInfoAction, initialState);
   const [slots, setSlots] = useState<Slot[]>(() =>
     row.slots.map((s) => ({ key: `s${s.id}`, id: s.id, day: s.day, time: s.time }))
@@ -280,12 +290,13 @@ function RowForm({ row }: { row: InfoRow }) {
         mainId={row.mainId}
         name={row.customer}
         paused={classStage(row.stage).paused}
+        others={others}
       />
     </li>
   );
 }
 
-type Filter = "all" | "todo";
+type Filter = "all" | "todo" | "dupe";
 
 type Deleted = { ids: number[]; name: string; subject: string; schedule: string[]; at: string };
 
@@ -295,9 +306,20 @@ export default function InfoTable({ rows: allRows, deleted = [] }: { rows: InfoR
   const rows = allRows.filter((r) => !classStage(r.stage).paused);
   const offRows = allRows.filter((r) => classStage(r.stage).paused);
   const done = rows.filter((r) => r.checkedAt).length;
+  const labelOf = (r: InfoRow) =>
+    `${r.customer}${r.child ? ` (${r.child})` : ""} · ${r.subject}${
+      r.slots.length ? ` · ${r.slots.map((s) => `${DAY_LABELS[s.day]} ${s.time}`).join(", ")}` : ""
+    }`;
+  // Khách khác của chính giáo viên để gộp vào — khách nghi trùng xếp lên đầu.
+  const othersOf = (r: InfoRow): MergeTarget[] =>
+    allRows
+      .filter((o) => o.mainId !== r.mainId)
+      .map((o) => ({ mainId: o.mainId, ids: o.ids, label: labelOf(o), dupe: sameCustomer(r, o) }))
+      .sort((a, b) => Number(b.dupe) - Number(a.dupe));
+  const dupeIds = new Set(rows.filter((r) => rows.some((o) => o.mainId !== r.mainId && sameCustomer(r, o))).map((r) => r.mainId));
   const [filter, setFilter] = useState<Filter>("all");
   const shown = rows.filter((r) =>
-    filter === "todo" ? !r.checkedAt : true
+    filter === "todo" ? !r.checkedAt : filter === "dupe" ? dupeIds.has(r.mainId) : true
   );
   return (
     <div className="space-y-3">
@@ -320,6 +342,7 @@ export default function InfoTable({ rows: allRows, deleted = [] }: { rows: InfoR
           [
             ["all", `Tất cả ${rows.length}`],
             ["todo", `Chưa rà ${rows.length - done}`],
+            ...(dupeIds.size ? ([["dupe", `🔗 Trùng khách ${dupeIds.size}`]] as [Filter, string][]) : []),
           ] as [Filter, string][]
         ).map(([v, t]) => (
           <button
@@ -334,12 +357,29 @@ export default function InfoTable({ rows: allRows, deleted = [] }: { rows: InfoR
           </button>
         ))}
       </div>
+      {dupeIds.size > 0 && filter !== "dupe" && (
+        <button
+          type="button"
+          onClick={() => setFilter("dupe")}
+          className="w-full text-left rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
+        >
+          🔗 Có <b>{dupeIds.size} thẻ</b> trùng tên / mã HV cùng môn — có thể là 1 khách bị ghi thành nhiều lớp.{" "}
+          <span className="font-semibold underline">Bấm để xem và gộp lại</span>
+        </button>
+      )}
+      {filter === "dupe" && (
+        <p className="text-xs text-ink-500 -mt-1">
+          Các thẻ cùng môn và trùng mã HV hoặc trùng tên khách. Đúng là 1 khách học nhiều buổi/tuần thì bấm “Gộp thành 1 khách”:
+          các buổi về chung 1 thẻ, dùng chung gói, số buổi đếm liền nhau. Điểm danh và học phí đã ghi giữ nguyên. Nếu là 2 khách khác
+          nhau thật thì không cần làm gì.
+        </p>
+      )}
       {shown.length === 0 ? (
         <p className="text-sm text-ink-500">Không có khách nào ở mục này.</p>
       ) : (
         <ul className="space-y-3">
           {shown.map((r) => (
-<RowForm key={r.mainId} row={r} />
+            <RowForm key={r.mainId} row={r} others={othersOf(r)} />
           ))}
         </ul>
       )}
@@ -355,7 +395,7 @@ export default function InfoTable({ rows: allRows, deleted = [] }: { rows: InfoR
             </p>
             <ul className="space-y-3">
               {offRows.map((r) => (
-                <RowForm key={r.mainId} row={r} />
+                <RowForm key={r.mainId} row={r} others={othersOf(r)} />
               ))}
             </ul>
           </div>

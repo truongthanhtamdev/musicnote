@@ -1724,14 +1724,29 @@ export async function mergeClassIntoAction(
   const src = getClass(classId);
   const dst = getClass(targetId);
   if (!src || !dst) return { error: "Không tìm thấy lớp" };
-  // Gộp lớp do quản lý làm trong hồ sơ lớp; giáo viên nhắn quản lý.
-  if (session.role === "teacher") return { error: "Gộp lớp do quản lý làm — nhắn quản lý gộp giúp nhé" };
-  if (!MANAGE_ROLES.includes(session.role) || !canEditClass(session, classId) || !canEditClass(session, targetId))
-    return { error: "Chỉ quản lý được gộp lớp" };
+  // Giáo viên gộp được các khách của chính mình (một khách bị ghi thành nhiều
+  // thẻ); gộp khách của giáo viên khác là việc của quản lý.
+  const isTeacher = session.role === "teacher";
+  const mine = (c: ClassRow) => !isTeacher || c.teacher_id === session.userId;
   // Mọi buổi của khách này — chưa có gói thì nhận theo người + phụ huynh + môn (listPackageSlots).
-  const moving = [...new Set([...customerClassIds(classId), ...listPackageSlots(src).map((c) => c.id), ...alsoIds])];
-
-  const targetIds = [...new Set([...customerClassIds(targetId), ...listPackageSlots(dst).map((c) => c.id)])];
+  // Giáo viên chỉ kéo theo buổi của chính mình (khách trùng tên của giáo viên khác không đụng tới).
+  const moving = [
+    ...new Set([
+      ...customerClassIds(classId).filter((id) => {
+        const c = getClass(id);
+        return !!c && mine(c);
+      }),
+      ...listPackageSlots(src).filter(mine).map((c) => c.id),
+      ...alsoIds,
+    ]),
+  ];
+  const targetIds = [...new Set([...customerClassIds(targetId), ...listPackageSlots(dst).filter(mine).map((c) => c.id)])];
+  if (isTeacher) {
+    const own = (id: number) => getClass(id)?.teacher_id === session.userId;
+    if (![classId, targetId, ...moving].every(own)) return { error: "Chỉ gộp được khách của chính bạn" };
+  } else if (!MANAGE_ROLES.includes(session.role) || !canEditClass(session, classId) || !canEditClass(session, targetId)) {
+    return { error: "Chỉ quản lý được gộp lớp" };
+  }
   if (targetIds.some((id) => moving.includes(id))) return { error: "Hai lớp này đã là một khách" };
 
   // Buổi trùng đúng thứ + giờ với một buổi khách đã có (cùng một lịch bị nhập
